@@ -1,4 +1,5 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, render, renderHook, waitFor } from '@testing-library/react'
+import { Activity } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CherryUIMessage } from '@shared/data/types/message'
@@ -30,6 +31,64 @@ afterEach(() => {
   vi.useRealTimers()
 })
 describe('useAgentSessionForkAvailability', () => {
+  it.each(['pending', 'queued', 'late'] as const)(
+    'resumes pending probes after Activity hides (%s)',
+    async (scenario) => {
+      const first = Promise.withResolvers<unknown>()
+      mocks.request.mockReturnValueOnce(first.promise).mockResolvedValueOnce(reply([id(1)]))
+      function Probe() {
+        const { byMessageId } = useAgentSessionForkAvailability({
+          sourceSessionId: 'a',
+          messages: [message(1)],
+          enabled: true
+        })
+        return <span>{String(byMessageId.get(id(1))?.enabled)}</span>
+      }
+      const view = (visible: boolean) => (
+        <Activity mode={visible ? 'visible' : 'hidden'}>
+          <Probe />
+        </Activity>
+      )
+      const screen = render(view(true))
+      if (scenario === 'queued')
+        act(() => {
+          window.dispatchEvent(new Event('focus'))
+        })
+      screen.rerender(view(false))
+      const finishOldRequest = () =>
+        act(async () => first.resolve(reply([id(1)], { enabled: false, reason: 'history_missing' })))
+      if (scenario !== 'late') await finishOldRequest()
+      screen.rerender(view(true))
+      expect(mocks.request).toHaveBeenCalledTimes(2)
+      await screen.findByText('true')
+      if (scenario === 'late') {
+        await finishOldRequest()
+        expect(screen.getByText('true')).toBeInTheDocument()
+      }
+    }
+  )
+
+  it('only probes replies released by history actions', async () => {
+    mocks.request.mockImplementation(async (_route, input) => reply(input.messageIds))
+    const { rerender, result } = renderHook(
+      (allowed: boolean) =>
+        useAgentSessionForkAvailability({
+          sourceSessionId: 'a',
+          messages: [message(1), message(2), message(3)],
+          enabled: true,
+          historyActions: {
+            [id(1)]: { fork: null, edit: 'busy' },
+            [id(2)]: { fork: allowed ? null : 'legacy_history', edit: 'busy' }
+          }
+        }),
+      { initialProps: false }
+    )
+    await waitFor(() => expect(result.current.get(id(1))).toEqual({ enabled: true }))
+    rerender(true)
+    await waitFor(() => expect(result.current.get(id(2))).toEqual({ enabled: true }))
+    expect(mocks.request.mock.calls.map(([, input]) => input.messageIds)).toEqual([[id(1)], [id(2)]])
+  })
+
   it.each([{ enabled: true }, { enabled: false, reason: 'legacy_history' }] as const)(
     'keeps the known decision during revalidation and replaces it on failure: %o',
     async (known) => {

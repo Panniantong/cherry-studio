@@ -613,6 +613,21 @@ describe('useAgentMessageListProviderValue', () => {
     }
   )
 
+  it.each([false, true])('skips probing when history actions are absent or blocked (supplied = %s)', (supplied) => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    renderHook(() =>
+      useAgentMessageListProviderValue({
+        topic: { id: 'agent-session:source', assistantId: 'agent-1', name: 'Source', messages: [] } as unknown as Topic,
+        historyActions: supplied ? { [id]: { fork: 'legacy_history', edit: 'invalid_target' } } : undefined,
+        messages: [{ id, role: 'assistant', metadata: { status: 'success' }, parts: [] }],
+        partsByMessageId: {},
+        isLoading: false,
+        messageNavigation: 'anchor'
+      })
+    )
+    expect(ipcApiRequest).not.toHaveBeenCalledWith('ai.agent.session.fork_availability', expect.anything())
+  })
+
   it.each(['legacy_history', 'history_changed'] as const)('blocks a confirmed unavailable fork: %s', async (reason) => {
     const selectedId = '00000000-0000-4000-8000-000000000001'
     ipcApiRequest.mockImplementation(async (route) =>

@@ -6,11 +6,11 @@ Status: implemented
 
 ## 问题
 
-Issue #23361 中，Fork 入口可以点击，却注定失败：`legacy_history`、`history_changed` 和 `not_turn_boundary` 三个守卫要到点击后才说明失败原因。`src/renderer/pages/agents/messages/agentSessionFork.ts` 的旧实现只根据消息角色和状态判定可用性。
+在 #23361 的合并基线 `07f99c17` 上，`agentSessionFork.ts` 已通过 `historyActions.fork` 根据 SQLite 元数据禁用 Fork，并解释 `not_turn_boundary`、`legacy_history`、`unsupported_checkpoint` 和 `runtime_unsupported`。通过这些检查的回复仍可能因原生历史或已提交前缀问题出现 `history_missing`、`history_corrupt` 或 `history_changed`。原生分组不匹配或 Claude 的 `content-replacement` 记录也可能导致 `unsupported_checkpoint`，并发修改则可能使源数据失效（`source_changed`）。
 
 ## 决策
 
-主进程只读探针返回可用、附带既有原因的不可用或未知。每次 `ai.agent.session.fork_availability` 请求最多接收 200 个候选，按输入顺序去重，并复用真实 Fork 的 `prepareForkSource` 和 `prepareForkGroup`。
+主进程只读探针返回可用、附带既有原因的不可用或未知。每次 `ai.agent.session.fork_availability` 请求最多接收 200 个候选，按输入顺序去重。主进程读取一次 SQLite 窄快照，复用真实 Fork 的边界判定、排除和分组规则，并在候选之间让出事件循环。原生校验结束后，再读取一次快照，检查源数据、上下文绑定和保留前缀的元数据是否变化。
 
 Claude 探针跳过 JSONL 空白行，比较两次读取的已提交前缀，允许在末尾追加内容。若更早的继承检查点之前已有 `content-replacement`，SDK 会将其移至末尾，导致继承前缀丢失该记录。探针先检查 `history_changed`，再对这种情况返回 `unsupported_checkpoint`。
 
@@ -29,6 +29,8 @@ Claude 探针跳过 JSONL 空白行，比较两次读取的已提交前缀，允
 
 ## 影响
 
+渲染层只探测已持久化、状态成功且 `historyActions.fork === null` 的助手回复。隐藏的标签页恢复显示时，会重试未完成和排队中的探测，忽略旧请求迟到的结果。快照不读取消息正文和工具输出。仅修改消息片段内容且前缀元数据不变时，探针结果不会因此失效。
+
 每批请求内，Claude 通常对每个文件读取两次，Pi 按后端共享只读存储并按会话缓存条目可见性。请求之间不共享缓存。
 
 没有用户交互时，外部修复不会自动反映；下一次窗口 focus、消息事件或新页面会触发重验。
@@ -38,6 +40,6 @@ Claude 探针跳过 JSONL 空白行，比较两次读取的已提交前缀，允
 ## 验证
 
 - 回归验证 — 共享 IPC schema 测试集（`src/shared/ipc/schemas/__tests__/ai.test.ts`）通过 34 项测试。
-- 回归验证 — 主进程六个测试集通过 124 项测试，覆盖 IPC、源会话准备、驱动注册、Claude 探测与执行以及 `src/main/ai/runtime/piDurable/__tests__/piForkAvailability.test.ts`。Claude 用例覆盖五种空白行布局、替换记录顺序和祖先缺失。
-- 回归验证 — `src/renderer/pages/agents/messages/__tests__/` 下覆盖 Fork 判定、重验和消息适配器的三个渲染层测试集通过 59 项测试。对话框和消息菜单动作测试集通过 49 项测试，包括失败和取消路径。
+- 回归验证 — 主进程测试对照不同分支、上下文交接和清空边界上的窄读与真实 Fork 绑定，验证导入的 Pi 检查点和排除规则，并确认批量探测会让出事件循环且不水合完整前缀。
+- 回归验证 — 渲染层测试覆盖历史操作过滤、React Activity 隐藏与恢复、菜单判定、重验和 Fork 对话框失败路径。
 - 回归验证 — 在 macOS 上，`tests/e2e/smoke/agentSessionForkAvailability.test.ts` 创建子会话，移走持久存储数据库并触发工作区复制失败。无需焦点事件，Cherry 菜单就会禁用 Fork 并提示历史缺失。恢复文件并重新聚焦后，Fork 再次可用。

@@ -7,6 +7,7 @@ import {
   type AgentSessionForkAvailabilityDecision,
   AgentSessionForkAvailabilityDecisionSchema
 } from '@shared/ai/agentSessionFork'
+import type { AgentSessionHistoryActions } from '@shared/data/api/schemas/agentSessionMessages'
 import type { CherryUIMessage } from '@shared/data/types/message'
 
 const logger = loggerService.withContext('agentSessionForkAvailability')
@@ -21,6 +22,7 @@ type Scope = {
   queued: Set<string>
   requesting: Set<string>
   inFlight?: Promise<void>
+  generation: number
   active: boolean
 }
 
@@ -28,10 +30,12 @@ export function useAgentSessionForkAvailability({
   sourceSessionId,
   agentId,
   messages,
+  historyActions,
   enabled
 }: {
   sourceSessionId?: string
   agentId?: string
+  historyActions?: Readonly<Record<string, AgentSessionHistoryActions | undefined>>
   messages: readonly CherryUIMessage[]
   enabled: boolean
 }) {
@@ -43,6 +47,7 @@ export function useAgentSessionForkAvailability({
       candidates: [],
       queued: new Set(),
       requesting: new Set(),
+      generation: 0,
       active: false
     }),
     [sourceSessionId, agentId]
@@ -56,7 +61,10 @@ export function useAgentSessionForkAvailability({
   const key = messages
     .filter(
       (message) =>
-        message.role === 'assistant' && message.metadata?.status === 'success' && persistedId.test(message.id)
+        message.role === 'assistant' &&
+        message.metadata?.status === 'success' &&
+        persistedId.test(message.id) &&
+        (!historyActions || historyActions[message.id]?.fork === null)
     )
     .map((message) => message.id)
     .join(',')
@@ -77,8 +85,10 @@ export function useAgentSessionForkAvailability({
       }
       publish()
       if (scope.inFlight) return scope.inFlight
+      const generation = scope.generation
+      const isCurrent = () => scope.active && scopeRef.current === scope && scope.generation === generation
       const run = async () => {
-        while (scope.active && scopeRef.current === scope && scope.queued.size) {
+        while (isCurrent() && scope.queued.size) {
           const pending = [...scope.queued]
           scope.queued.clear()
           scope.requesting = new Set(pending)
@@ -99,7 +109,7 @@ export function useAgentSessionForkAvailability({
             } finally {
               clearTimeout(timer)
             }
-            if (!scope.active || scopeRef.current !== scope) return
+            if (!isCurrent()) return
             const found = new Map<string, AgentSessionForkAvailabilityDecision>()
             const duplicates = new Set<string>()
             if (Array.isArray(items)) {
@@ -127,6 +137,8 @@ export function useAgentSessionForkAvailability({
         }
       }
       scope.inFlight = run().finally(() => {
+        if (scope.generation !== generation) return
+        scope.requesting.clear()
         scope.inFlight = undefined
       })
       return scope.inFlight
@@ -140,15 +152,21 @@ export function useAgentSessionForkAvailability({
     scope.active = true
     return () => {
       scope.active = false
+      // Activity preserves this scope while hidden. Retry unfinished batches on reveal.
+      scope.generation += 1
+      for (const id of scope.requesting) scope.queued.add(id)
+      scope.requesting.clear()
+      scope.inFlight = undefined
     }
   }, [scope])
   useEffect(() => {
     const candidates = new Set(scope.candidates)
     for (const id of scope.values.keys()) if (!candidates.has(id)) scope.values.delete(id)
+    for (const id of scope.queued) if (!candidates.has(id)) scope.queued.delete(id)
     const missing = scope.candidates.filter(
       (id) => !scope.values.has(id) && !scope.queued.has(id) && !scope.requesting.has(id)
     )
-    if (missing.length) void revalidate(missing)
+    if (missing.length || scope.queued.size) void revalidate(missing)
     else publish()
   }, [key, scope, revalidate, publish])
   useDataChange(enabled && sourceSessionId ? '/agent-sessions/:sessionId/messages' : [], invalidate, {

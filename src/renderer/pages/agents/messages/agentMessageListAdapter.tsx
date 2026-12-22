@@ -287,7 +287,8 @@ export function useAgentMessageListProviderValue({
     sourceSessionId: sessionId,
     agentId: resolvedAgentId,
     messages,
-    enabled: normalInteractionsEnabled
+    historyActions,
+    enabled: normalInteractionsEnabled && Boolean(historyActions)
   })
   const forkTargets = useForkTargets(t, forkSource, invalidateForkAvailability)
   const messageItemCacheRef = useRef(

@@ -1,9 +1,13 @@
+import { setImmediate } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
+
 import { AgentSessionForkSourceError, agentSessionForkService } from '@data/services/AgentSessionForkService'
 import { AgentSessionForkError, type RuntimeForkProbeCandidate } from '@main/ai/runtime/fork'
 import { isAgentSessionForkFailureReason, type AgentSessionForkAvailabilityDecision } from '@shared/ai/agentSessionFork'
 
+import { runtimeDriverRegistry } from '../../runtime/registry'
 import type { AgentSessionRuntimeDriver } from '../../runtime/types'
-import { prepareForkGroup, prepareForkSource } from './AgentSessionForkOperations'
+import { prepareForkGroup, prepareForkHistory } from './AgentSessionForkOperations'
 
 const unknown: AgentSessionForkAvailabilityDecision = { enabled: null, reason: 'operation_failed' }
 
@@ -17,20 +21,33 @@ function decision(error: unknown): AgentSessionForkAvailabilityDecision {
   return unknown
 }
 
+type Snapshot = ReturnType<typeof agentSessionForkService.readAvailabilitySnapshot>
 type Request = {
   messageId: string
-  prepared: ReturnType<typeof prepareForkSource>
+  source: ReturnType<Snapshot>
+  excludedIds: string[]
   candidates: RuntimeForkProbeCandidate[]
 }
 
 export async function getForkAvailability(sourceSessionId: string, messageIds: readonly string[]) {
   const ids = [...new Set(messageIds)]
   const results = new Map<string, AgentSessionForkAvailabilityDecision>()
+  if (!ids.length) return { items: [] }
+  let snapshot: Snapshot
+  try {
+    snapshot = agentSessionForkService.readAvailabilitySnapshot(sourceSessionId, ids)
+  } catch (error) {
+    return { items: ids.map((messageId) => ({ messageId, availability: decision(error) })) }
+  }
   const batches = new Map<AgentSessionRuntimeDriver, Request[]>()
   for (const messageId of ids) {
+    if (messageId !== ids[0]) await setImmediate()
     try {
-      const prepared = prepareForkSource(sourceSessionId, messageId)
-      const { driver, source, groups } = prepared
+      const preliminary = snapshot(messageId)
+      const driver = runtimeDriverRegistry.getAgentSessionDriver(preliminary.agent.type)
+      const { source, groups, excludedIds } = prepareForkHistory(messageId, preliminary, driver, (excluded) =>
+        excluded.length ? snapshot(messageId, excluded) : preliminary
+      )
       if (!driver?.probeFork || !groups.length) continue
       const candidates = groups.map((group) => {
         const { selected, checkpoints } = prepareForkGroup(driver, group)
@@ -42,7 +59,7 @@ export async function getForkAvailability(sourceSessionId: string, messageIds: r
         }
       })
       const batch = batches.get(driver) ?? []
-      batch.push({ messageId, prepared, candidates })
+      batch.push({ messageId, source, excludedIds, candidates })
       batches.set(driver, batch)
     } catch (error) {
       results.set(messageId, decision(error))
@@ -56,10 +73,20 @@ export async function getForkAvailability(sourceSessionId: string, messageIds: r
     } catch {
       probed = new Map()
     }
-    for (const { messageId, candidates, prepared } of batch) {
+    let refresh: Snapshot
+    try {
+      refresh = agentSessionForkService.readAvailabilitySnapshot(
+        sourceSessionId,
+        batch.map((item) => item.messageId)
+      )
+    } catch (error) {
+      for (const { messageId } of batch) results.set(messageId, decision(error))
+      continue
+    }
+    for (const { messageId, candidates, source, excludedIds } of batch) {
+      if (messageId !== batch[0].messageId) await setImmediate()
       try {
-        const current = agentSessionForkService.read(sourceSessionId, messageId, prepared.excludedIds)
-        const source = prepared.source
+        const current = refresh(messageId, excludedIds)
         if (
           current.agent.type !== source.agent.type ||
           current.agent.id !== source.agent.id ||
@@ -69,9 +96,9 @@ export async function getForkAvailability(sourceSessionId: string, messageIds: r
           current.environment?.path !== source.environment?.path ||
           current.environment?.releasedAt !== source.environment?.releasedAt ||
           current.session.model !== source.session.model ||
-          JSON.stringify(current.session.localModel) !== JSON.stringify(source.session.localModel) ||
-          JSON.stringify(current.contexts) !== JSON.stringify(source.contexts) ||
-          JSON.stringify(current.messages) !== JSON.stringify(source.messages)
+          !isDeepStrictEqual(current.session.localModel, source.session.localModel) ||
+          !isDeepStrictEqual(current.contexts, source.contexts) ||
+          !isDeepStrictEqual(current.messages, source.messages)
         )
           throw new AgentSessionForkSourceError('source_changed')
         const decisions = candidates.map((c) => probed.get(c.messageId) ?? unknown)

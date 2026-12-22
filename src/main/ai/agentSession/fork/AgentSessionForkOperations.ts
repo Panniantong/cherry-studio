@@ -55,10 +55,21 @@ export type SessionForkArgs =
 
 export function prepareForkSource(sourceSessionId: string, messageId: string) {
   const preliminary = agentSessionForkService.read(sourceSessionId, messageId)
-  const selected = preliminary.messages.find((row) => row.id === messageId)!
   const agent = agentService.getAgent(preliminary.agent.id)
   if (!agent) throw new AgentSessionForkSourceError('source_missing')
   const driver = runtimeDriverRegistry.getAgentSessionDriver(agent.type)
+  return prepareForkHistory(messageId, preliminary, driver, (excludedIds) =>
+    agentSessionForkService.read(sourceSessionId, messageId, excludedIds)
+  )
+}
+
+export function prepareForkHistory<T extends { messages: ForkHistoryRow[]; contexts: ForkBinding[] }>(
+  messageId: string,
+  preliminary: T,
+  driver: AgentSessionRuntimeDriver | undefined,
+  read: (excludedIds: string[]) => T
+) {
+  const selected = preliminary.messages.find((row) => row.id === messageId)!
   const boundary = resolveForkBoundary(driver, { ...selected, anchor: selected.forkAnchor })
   if (boundary.reason) throw new AgentSessionForkError(boundary.reason)
   const { anchor } = boundary
@@ -77,7 +88,7 @@ export function prepareForkSource(sourceSessionId: string, messageId: string) {
         .map((row) => row.id)
     ])
   ]
-  const source = agentSessionForkService.read(sourceSessionId, messageId, excludedIds)
+  const source = read(excludedIds)
   const groups = groupNativeHistory(source.messages, source.contexts, driver)
   return { source, excludedIds, driver, groups }
 }
@@ -646,9 +657,13 @@ export class AgentSessionForkOperations {
 
 type ForkBinding = ReturnType<typeof agentSessionForkService.readBindingsTx>[number]
 type ForkMessage = AgentSessionMessageRecord & { forkAnchor?: unknown; checkpointContextId?: string }
+type ForkHistoryRow = Pick<
+  ForkMessage,
+  'id' | 'role' | 'status' | 'deliveryStatus' | 'contextId' | 'checkpointContextId' | 'forkAnchor'
+>
 interface NativeHistoryGroup {
   context: ForkBinding
-  rows: ForkMessage[]
+  rows: ForkHistoryRow[]
 }
 interface PreparedContext {
   group: NativeHistoryGroup
@@ -656,13 +671,14 @@ interface PreparedContext {
 }
 
 function groupNativeHistory(
-  rows: ForkMessage[],
+  rows: ForkHistoryRow[],
   contexts: ForkBinding[],
   driver: AgentSessionRuntimeDriver | undefined
 ): NativeHistoryGroup[] {
   const groups = new Map<string, NativeHistoryGroup>()
   const byId = new Map(contexts.map((context) => [context.id, context]))
   for (const row of rows) {
+    if (row.forkAnchor === undefined) continue
     const lookupId = row.checkpointContextId ?? row.contextId
     if (lookupId && !byId.has(lookupId)) continue
     const anchor = RuntimeForkAnchorSchema.safeParse(row.forkAnchor)
