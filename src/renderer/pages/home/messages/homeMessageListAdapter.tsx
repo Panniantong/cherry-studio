@@ -916,10 +916,15 @@ export function useHomeMessageListProviderValue({
           !parsedUrl.password &&
           !/^http:\/\/file\//i.test(url)
         ) {
+          const previous = topicBrowserRuntimeService.get(topicId)
           topicBrowserRuntimeService.ensure(topicId, parsedUrl.href)
           if (topicBrowserRuntimeService.get(topicId) && panelActions.tryOpen('browser', { userInitiated: true })) {
             if (panelState.maximized) panelActions.minimize()
-            if (topicBrowserRuntimeService.requestNavigation(topicId, parsedUrl.href)) return
+            // src already loads the URL; avoid a second request and only navigate back after browsing elsewhere.
+            if (previous?.ready && previous.guest && previous.sourceUrl === parsedUrl.href) {
+              topicBrowserRuntimeService.requestNavigation(topicId, parsedUrl.href)
+            }
+            return
           }
         }
         return leafCapabilities.openExternalUrl?.(url)
