@@ -55,7 +55,8 @@ import type { CherryMessagePart, ContentReference, ReasoningUIPart } from '@shar
 import {
   type CherryProviderMetadata,
   type ComposerMessageSnapshot,
-  type ComposerMessageToken
+  type ComposerMessageToken,
+  type PromptProgressPartData
 } from '@shared/data/types/uiParts'
 import { AbsoluteFilePathSchema, type FileUrlString } from '@shared/types/file'
 import { fileUrlToPath } from '@shared/utils/file'
@@ -1649,6 +1650,7 @@ interface MessagePartsRendererContentProps extends Props {
   priorCitationParts: readonly CherryMessagePart[]
   auxiliary?: readonly AddressedEntry[]
   liveLayout?: PartLayout
+  livePromptProgress?: NonNullable<PromptProgressPartData>
 }
 
 const ActiveTurnStatusView = ({ fallback }: { fallback: React.ReactNode }) => {
@@ -1706,7 +1708,8 @@ const MessagePartsRendererContent = React.memo(function MessagePartsRendererCont
   messageParts,
   priorCitationParts,
   auxiliary,
-  liveLayout
+  liveLayout,
+  livePromptProgress
 }: MessagePartsRendererContentProps) {
   const { expandLiveToolSteps, subagentListTitle, thoughtAutoCollapse, userMessageDefaultExpanded } =
     useMessageRenderConfig()
@@ -1791,6 +1794,22 @@ const MessagePartsRendererContent = React.memo(function MessagePartsRendererCont
     () => liveLayout?.status ?? getProcessingPlaceholderStatus(partEntries),
     [liveLayout?.status, partEntries]
   )
+  const promptProgress = useMemo(() => {
+    if (liveLayout) return livePromptProgress
+    const progressPart = messageParts.findLast((part) => part.type === 'data-prompt-progress')
+    const hasSemanticOutput = messageParts.some((part) => {
+      if (part.type === 'text' || part.type === 'reasoning') return Boolean(part.text?.trim())
+      return (
+        part.type === 'file' ||
+        part.type === 'data-video' ||
+        part.type.startsWith('tool-') ||
+        part.type === 'dynamic-tool'
+      )
+    })
+    return !hasSemanticOutput && progressPart?.type === 'data-prompt-progress'
+      ? (progressPart.data ?? undefined)
+      : undefined
+  }, [liveLayout, livePromptProgress, messageParts])
   const nextReportArtifactToolResponses = useMemo(
     () => getReportArtifactToolViews(partEntries, message.id),
     [partEntries, message.id]
@@ -1981,7 +2000,12 @@ const MessagePartsRendererContent = React.memo(function MessagePartsRendererCont
     (reportArtifactToolResponses.length > 0 || (changedPaths.length > 0 && !hasHostDiffReview))
   const placeholder = isActiveTurnProcessing ? (
     <AnimatedBlockWrapper key="message-loading-placeholder" enableAnimation={true}>
-      <PlaceholderBlock isProcessing={true} createdAt={message.createdAt} status={placeholderStatus} />
+      <PlaceholderBlock
+        isProcessing={true}
+        createdAt={message.createdAt}
+        status={placeholderStatus}
+        progress={promptProgress}
+      />
     </AnimatedBlockWrapper>
   ) : null
 
@@ -2425,10 +2449,39 @@ function useAddressedMessageParts(
       }),
     [hasTaskList, hoistAttachments, hoistFiles, keepIntermediateAssistantText, ownSubagentIds, reader, shells]
   )
+  const foldPromptProgress = useMemo(
+    () =>
+      foldLayout<{ progress?: PromptProgressPartData; hasSemanticOutput: boolean }>(
+        ({ partId }) => {
+          const part = reader?.read(partId)
+          if (!part) return { hasSemanticOutput: false }
+          if (part.type === 'data-prompt-progress') {
+            return { progress: part.data, hasSemanticOutput: false }
+          }
+          const hasSemanticOutput =
+            part.type === 'text' || part.type === 'reasoning'
+              ? Boolean(part.text?.trim())
+              : part.type === 'file' ||
+                part.type === 'data-video' ||
+                part.type.startsWith('tool-') ||
+                part.type === 'dynamic-tool'
+          return { hasSemanticOutput }
+        },
+        (left, right) => ({
+          progress: right.progress !== undefined ? right.progress : left.progress,
+          hasSemanticOutput: left.hasSemanticOutput || right.hasSemanticOutput
+        }),
+        { hasSemanticOutput: false }
+      ),
+    [reader]
+  )
   const layout = tree && project(tree)
+  const progressState = tree ? foldPromptProgress(tree) : undefined
+  const promptProgress =
+    progressState && !progressState.hasSemanticOutput ? (progressState.progress ?? undefined) : undefined
   const auxiliary = useMemo(() => collect(layout?.side), [layout?.side])
   const sideParts = useMemo(() => auxiliary.map((entry) => entry.part), [auxiliary])
-  return { layout, auxiliary, sideParts }
+  return { layout, auxiliary, sideParts, promptProgress }
 }
 
 const MessagePartsRenderer: React.FC<Props> = ({ message, hoistAttachments }) => {
@@ -2448,7 +2501,7 @@ const MessagePartsRenderer: React.FC<Props> = ({ message, hoistAttachments }) =>
     () => (sourceRow && filteredPartIds ? filterProjectionRow(sourceRow, filteredPartIds) : sourceRow),
     [sourceRow, filteredPartIds]
   )
-  const { layout, auxiliary, sideParts } = useAddressedMessageParts(
+  const { layout, auxiliary, sideParts, promptProgress } = useAddressedMessageParts(
     row,
     reader,
     keepIntermediateAssistantText,
@@ -2472,6 +2525,7 @@ const MessagePartsRenderer: React.FC<Props> = ({ message, hoistAttachments }) =>
         message={message}
         messageParts={layout ? sideParts : currentParts}
         liveLayout={layout}
+        livePromptProgress={layout ? promptProgress : undefined}
         auxiliary={layout && auxiliary}
         priorCitationParts={priorCitationParts}
       />

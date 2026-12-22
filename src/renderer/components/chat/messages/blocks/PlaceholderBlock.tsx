@@ -7,6 +7,7 @@ interface PlaceholderBlockProps {
   isProcessing: boolean
   createdAt: string
   status?: PlaceholderStatus
+  progress?: { percent: number; etaMs: number }
 }
 
 export type PlaceholderStatus = 'generating' | 'preparing' | 'thinking' | 'usingTools'
@@ -68,11 +69,21 @@ export function formatPlaceholderElapsed(elapsedMs: number, t: Translate): strin
   return t('message.tools.placeholder.elapsed.seconds', { seconds })
 }
 
-const PlaceholderBlock: React.FC<PlaceholderBlockProps> = ({ isProcessing, status = 'preparing' }) => {
-  const { t } = useTranslation()
+const PlaceholderBlock: React.FC<PlaceholderBlockProps> = ({ isProcessing, status = 'preparing', progress }) => {
+  const { t, i18n } = useTranslation()
 
-  if (isProcessing)
-    return <StreamWait label={status === 'usingTools' ? t(PLACEHOLDER_LABEL_KEYS[status]) : undefined} />
-  return null
+  if (!isProcessing) return null
+  const label = progress
+    ? t('message.tools.placeholder.prompt_progress', {
+        percent: new Intl.NumberFormat(i18n?.resolvedLanguage, {
+          style: 'percent',
+          maximumFractionDigits: 0
+        }).format(progress.percent / 100),
+        eta: formatPlaceholderElapsed(progress.etaMs, t)
+      })
+    : status === 'usingTools'
+      ? t(PLACEHOLDER_LABEL_KEYS[status])
+      : undefined
+  return <StreamWait label={label} />
 }
 export default React.memo(PlaceholderBlock)

@@ -10,6 +10,7 @@ const translations: Record<string, string> = {
   'message.tools.placeholder.elapsed.seconds': '{{seconds}} seconds',
   'message.tools.placeholder.generating': 'Generating response',
   'message.tools.placeholder.preparing': 'Preparing response',
+  'message.tools.placeholder.prompt_progress': 'Reading the conversation… {{percent}} (~{{eta}} left)',
   'stream.thinking': 'Thinking',
   'message.tools.placeholder.usingTools': 'Working with tools'
 }
@@ -46,6 +47,16 @@ describe('PlaceholderBlock', () => {
     const statusText = screen.getByTestId('message-status-text')
     expect(statusText).toHaveTextContent('Thinking')
     expect(screen.getByRole('status')).toHaveTextContent('Thinking')
+  })
+
+  it('shows reported progress and ETA while preparing', async () => {
+    vi.useFakeTimers()
+    render(<PlaceholderBlock isProcessing createdAt="" progress={{ percent: 62, etaMs: 6129 }} />)
+
+    await act(async () => {
+      vi.advanceTimersByTime(300)
+    })
+    expect(screen.getByTestId('message-status-text')).toHaveTextContent('62% (~6 seconds left)')
   })
 
   it('formats elapsed time across seconds, minutes, hours, and days', () => {
