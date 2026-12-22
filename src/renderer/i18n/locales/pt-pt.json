@@ -6352,7 +6352,6 @@
   "settings.messages.input.context_usage_format.compact": "Compacto",
   "settings.messages.input.context_usage_format.exact": "Exato",
   "settings.messages.input.context_usage_format.label": "Formato de apresentação da utilização do contexto",
-  "settings.messages.input.enable_quick_triggers": "Ativar menu rápido com '/' e '@'",
   "settings.messages.input.history_recall": "Recuperação do histórico de entrada",
   "settings.messages.input.history_recall_arrow": "Setas para cima / baixo",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
