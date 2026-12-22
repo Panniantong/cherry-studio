@@ -1,31 +1,11 @@
 import { once } from 'node:events'
-import { rm, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-
-import { _electron as electron } from '@playwright/test'
 
 import { createUniqueModelId } from '../../../src/shared/data/types/model'
 import { LATEST_PRIVACY_POLICY_VERSION } from '../../../src/shared/utils/constants'
 import { selectSidebarApp } from '../regression/navigation'
-import { closeElectronApp, expect, test as base } from './fixtures/electron.fixture'
-
-const test = base.extend({
-  electronApp: async ({}, runTest, testInfo) => {
-    const profileRoot = testInfo.outputPath('profile')
-    const env = { ...process.env, NODE_ENV: 'development', CS_DEV_PROFILE_ROOT: profileRoot }
-    Reflect.deleteProperty(env, 'ELECTRON_RENDERER_URL')
-    try {
-      const electronApp = await electron.launch({ args: ['.'], env, timeout: 60_000 })
-      try {
-        await runTest(electronApp)
-      } finally {
-        await closeElectronApp(electronApp)
-      }
-    } finally {
-      await rm(profileRoot, { recursive: true, force: true, maxRetries: 3 })
-    }
-  }
-})
+import { expect, test } from './fixtures/electron.fixture'
 
 type ResponsesRequest = {
   model?: string
@@ -280,16 +260,17 @@ test('executes client web search for DashScope Responses when model tools are pr
     const messages = chatView.locator('[data-ui~="chat.message"][data-message-id]')
     const reply = messages.filter({ hasText: finalText }).last()
     await expect(reply.getByText(finalText, { exact: true })).toBeVisible({ timeout: 60_000 })
-    const processed = reply.getByRole('button', { name: /^Processed/ })
-    await expect(processed.first()).toBeVisible()
-    if ((await processed.first().getAttribute('aria-expanded')) !== 'true') await processed.first().click()
-    const nestedProcess = reply.getByRole('button', { name: /^Processed/, expanded: false }).first()
-    await expect(nestedProcess).toBeVisible()
-    await nestedProcess.click()
-    await expect(reply.getByText(query, { exact: true })).toBeVisible()
-    await expect(reply.getByText('1 search result(s)', { exact: true })).toBeVisible()
-    await reply.getByRole('button', { name: new RegExp(query) }).click()
-    await expect(reply.getByRole('link', { name: new RegExp(resultTitle) })).toHaveAttribute('href', resultUrl)
+    const completedTrigger = reply.getByTestId('completed-process-trigger')
+    await expect(completedTrigger).toBeVisible()
+    await expect(completedTrigger).toContainText(/^Processed/)
+    if ((await completedTrigger.getAttribute('aria-expanded')) !== 'true') await completedTrigger.click()
+    const toolHistory = reply.getByTestId('tool-history-content')
+    const searchTrigger = toolHistory.getByRole('button', { name: `${query} 1 search result(s)`, exact: true })
+    await expect(searchTrigger).toBeVisible()
+    await expect(searchTrigger.getByText(query, { exact: true })).toBeVisible()
+    await expect(searchTrigger.getByText('1 search result(s)', { exact: true })).toBeVisible()
+    if ((await searchTrigger.getAttribute('aria-expanded')) !== 'true') await searchTrigger.click()
+    await expect(toolHistory.getByRole('link', { name: new RegExp(resultTitle) })).toHaveAttribute('href', resultUrl)
     expect((await messages.allTextContents()).join('\n')).not.toMatch(/unavailable tool/i)
     await expect(page.locator('body')).not.toContainText(/unavailable tool/i)
     expect(modelRequests).toHaveLength(2)
