@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
-import { SseListener, type StreamListener } from '@main/ai/streamManager'
+import { isStartupOutputChunk, SseListener, type StreamListener } from '@main/ai/streamManager'
 import type { SerializedError } from '@shared/types/error'
 
 import type { ISseFormatter, IStreamAdapter } from './adapters'
@@ -154,6 +154,12 @@ async function startMessage(config: MessageConfig, release?: () => void): Promis
         const listener: StreamListener = {
           id: sseListener.id,
           onChunk: (chunk) => {
+            if (usageContext?.agentSessionId && isStartupOutputChunk(chunk)) {
+              aiStreamManager.notifyUpstreamOutput({
+                agentSessionId: usageContext.agentSessionId,
+                ...(usageContext.assistantMessageId ? { assistantMessageId: usageContext.assistantMessageId } : {})
+              })
+            }
             if (closed) return
             try {
               sseListener.onChunk(chunk)
