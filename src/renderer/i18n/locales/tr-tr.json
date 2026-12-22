@@ -6352,7 +6352,6 @@
   "settings.messages.input.context_usage_format.compact": "Kısa",
   "settings.messages.input.context_usage_format.exact": "Tam",
   "settings.messages.input.context_usage_format.label": "Bağlam kullanımı gösterim biçimi",
-  "settings.messages.input.enable_quick_triggers": "Girdi hızlı panelini açmak için / kullanımını etkinleştir",
   "settings.messages.input.history_recall": "Giriş geçmişini geri çağırma",
   "settings.messages.input.history_recall_arrow": "Yukarı / Aşağı okları",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
