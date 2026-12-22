@@ -6352,7 +6352,6 @@
   "settings.messages.input.context_usage_format.compact": "Συμπαγής",
   "settings.messages.input.context_usage_format.exact": "Ακριβής",
   "settings.messages.input.context_usage_format.label": "Μορφή εμφάνισης χρήσης συμφραζομένων",
-  "settings.messages.input.enable_quick_triggers": "Ενεργοποίηση των '/' και '@' για γρήγορη πρόσβαση σε μενού",
   "settings.messages.input.history_recall": "Ανάκληση ιστορικού εισαγωγής",
   "settings.messages.input.history_recall_arrow": "Πάνω / Κάτω βέλος",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
