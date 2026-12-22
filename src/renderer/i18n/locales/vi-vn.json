@@ -6352,7 +6352,6 @@
   "settings.messages.input.context_usage_format.compact": "Rút gọn",
   "settings.messages.input.context_usage_format.exact": "Chính xác",
   "settings.messages.input.context_usage_format.label": "Định dạng hiển thị mức sử dụng ngữ cảnh",
-  "settings.messages.input.enable_quick_triggers": "Kích hoạt các kích hoạt / và @",
   "settings.messages.input.history_recall": "Gọi lại lịch sử nhập",
   "settings.messages.input.history_recall_arrow": "Mũi tên lên / xuống",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
