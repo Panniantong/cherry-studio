@@ -5,7 +5,7 @@ import type { ObjectTransportResponse, ObjectTransports } from '@earendil-works/
 
 import { application } from '@application'
 import { loggerService } from '@logger'
-import type { StreamListener } from '@main/ai/streamManager'
+import { isStartupOutputChunk, type StreamListener } from '@main/ai/streamManager'
 import { serializeError } from '@main/ai/utils/serializeError'
 import { RetryPartDataSchema } from '@shared/data/types/uiParts'
 
@@ -261,6 +261,12 @@ async function openObjectMessage<T>(
     id: streamId,
     onChunk: (chunk) => {
       if (closed) return
+      if (usageContext?.agentSessionId && isStartupOutputChunk(chunk)) {
+        manager.notifyUpstreamOutput({
+          agentSessionId: usageContext.agentSessionId,
+          ...(usageContext.assistantMessageId ? { assistantMessageId: usageContext.assistantMessageId } : {})
+        })
+      }
       try {
         if (chunk.type === 'data-retry') {
           const event = RetryPartDataSchema.parse(chunk.data)
