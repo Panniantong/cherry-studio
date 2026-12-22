@@ -6444,7 +6444,6 @@
   "settings.messages.input.context_usage_format.compact": "Краткий",
   "settings.messages.input.context_usage_format.exact": "Точный",
   "settings.messages.input.context_usage_format.label": "Формат отображения использования контекста",
-  "settings.messages.input.enable_quick_triggers": "Включите / и @, чтобы вызвать быстрое меню.",
   "settings.messages.input.history_recall": "Вызов истории ввода",
   "settings.messages.input.history_recall_arrow": "Стрелки вверх / вниз",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
