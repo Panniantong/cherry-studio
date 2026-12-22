@@ -684,6 +684,7 @@ export function RightPanelViewport({
         minWidth={paneWidth.minWidth}
         maxWidth={paneWidth.maxWidth}
         cacheKey={paneWidth.cacheKey}
+        widthPreset={paneWidth.preset}
         onMainRegionSizeChange={onMainRegionSizeChange}
         onLayoutAnimationComplete={actions.completeLayoutAnimation}
         onFullWidthPhaseChange={actions.reportFullWidthPhase}

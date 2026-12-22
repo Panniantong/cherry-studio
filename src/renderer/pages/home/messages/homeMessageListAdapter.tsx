@@ -34,6 +34,7 @@ import {
 } from '@renderer/components/chat/messages/utils/messageImageRuntimeActions'
 import { getMessageListItemModel, toMessageListItem } from '@renderer/components/chat/messages/utils/messageListItem'
 import { useProfilePaneToggle } from '@renderer/components/chat/panes/profile'
+import { useOptionalRightPanelActions, useOptionalRightPanelState } from '@renderer/components/chat/panes/Shell'
 import { CherryCloudModelSelector as ModelSelector } from '@renderer/components/cherryCloud/CherryCloudModelSelector'
 import { type ModelSelectorFilter } from '@renderer/components/ModelSelector'
 import { useChatWrite } from '@renderer/hooks/chat/ChatWriteContext'
@@ -41,6 +42,7 @@ import { useCommandHandler } from '@renderer/hooks/command'
 import { SiblingsContext } from '@renderer/hooks/SiblingsContext'
 import { useLanguages } from '@renderer/hooks/translate'
 import { ipcApi } from '@renderer/ipc'
+import { topicBrowserRuntimeService } from '@renderer/services/AgentBrowserRuntimeService'
 import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
 import { openRoute } from '@renderer/services/mainWindowNavigation'
 import { popup } from '@renderer/services/popup'
@@ -57,6 +59,7 @@ import type { TranslateLangCode } from '@shared/data/preference/preferenceTypes'
 import type { CherryUIMessage } from '@shared/data/types/message'
 import { createUniqueModelId, type Model as SharedModel, type UniqueModelId } from '@shared/data/types/model'
 import type { DoctorSubjectRef } from '@shared/types/doctor'
+import { resolveSafeExternalUrl } from '@shared/utils/externalUrlSafety'
 import { isNonChatModel, isVisionModel } from '@shared/utils/model'
 
 import {
@@ -125,6 +128,9 @@ export function useHomeMessageListProviderValue({
     refresh: ['/topics']
   })
   const [messageNavigation] = usePreference('chat.message.navigation_mode')
+  const [openChatLinksInRightPanel] = usePreference('app.browser.open_chat_links_in_right_panel')
+  const panelActions = useOptionalRightPanelActions()
+  const panelState = useOptionalRightPanelState()
   const { t } = useTranslation()
   const normalInteractionsEnabled = imageActionConsumer !== 'capture'
   const [translationLanguagesRequested, setTranslationLanguagesRequested] = useState(false)
@@ -888,6 +894,36 @@ export function useHomeMessageListProviderValue({
       ...exportActions,
       ...errorActions,
       ...pickMessageLeafActions(leafCapabilities),
+      openExternalUrl: (url, options) => {
+        const safeUrl = resolveSafeExternalUrl(url)
+        let parsedUrl: URL | null = null
+        if (safeUrl?.protocol === 'http:' || safeUrl?.protocol === 'https:') {
+          try {
+            parsedUrl = new URL(safeUrl.url)
+          } catch {
+            parsedUrl = null
+          }
+        }
+        if (
+          openChatLinksInRightPanel &&
+          !options?.preserveDefaultRouting &&
+          normalInteractionsEnabled &&
+          topicId &&
+          panelState?.presentationEnabled &&
+          panelActions?.canOpen('browser') &&
+          parsedUrl &&
+          !parsedUrl.username &&
+          !parsedUrl.password &&
+          !/^http:\/\/file\//i.test(url)
+        ) {
+          topicBrowserRuntimeService.ensure(topicId, parsedUrl.href)
+          if (topicBrowserRuntimeService.get(topicId) && panelActions.tryOpen('browser', { userInitiated: true })) {
+            if (panelState.maximized) panelActions.minimize()
+            if (topicBrowserRuntimeService.requestNavigation(topicId, parsedUrl.href)) return
+          }
+        }
+        return leafCapabilities.openExternalUrl?.(url)
+      },
       navigateToRoute,
       ...pickMessageHeaderActions({ ...headerCapabilities, toggleAuthorProfile }),
       removeMessageErrorPart,
@@ -937,6 +973,10 @@ export function useHomeMessageListProviderValue({
       headerCapabilities,
       toggleAuthorProfile,
       leafCapabilities,
+      openChatLinksInRightPanel,
+      panelActions,
+      panelState,
+      topicId,
       navigateToRoute,
       loadOlder,
       locateMessage,

@@ -16,8 +16,11 @@ import {
   CHAT_SHELL_PANE_WIDTH,
   CHAT_SHELL_TRANSITION,
   getRightPaneWindowCacheKey,
+  getRightPaneWidthPolicy,
   type MainRegionSize,
-  type RightPaneResizeCacheKey
+  resolveRightPaneWidth,
+  type RightPaneResizeCacheKey,
+  type RightPaneWidthPreset
 } from './paneLayout'
 import { buildDockedPaneWidthExpression, getPaneSpaceCap, resolveDockedPaneWidth } from './paneWidthPolicy'
 import {
@@ -67,6 +70,7 @@ interface ResizableRightPaneProps extends RightPaneFrameProps {
   defaultWidth?: number
   maxWidth?: number
   cacheKey?: RightPaneResizeCacheKey
+  widthPreset?: RightPaneWidthPreset
 }
 
 export interface RightPaneHostProps extends RightPaneFrameProps {
@@ -136,8 +140,10 @@ function useRightPaneResize({
   minWidth,
   maxWidth,
   spaceCapRef,
-  onDragClose
+  onDragClose,
+  paneRef
 }: {
+  paneRef: RefObject<HTMLDivElement | null>
   cacheKey: RightPaneResizeCacheKey
   defaultWidth: number
   sizingPolicy?: RightPaneSizingPolicy
@@ -150,7 +156,6 @@ function useRightPaneResize({
   onDragClose?: () => void
 }) {
   const [storedWidth, setStoredWidth] = useWindowScopedPersistCache(cacheKey, getRightPaneWindowCacheKey(cacheKey))
-  const paneRef = useRef<HTMLDivElement>(null)
   const paneRightRef = useRef(0)
   const pendingDragCloseRef = useRef(false)
   const onDragCloseRef = useRef(onDragClose)
@@ -260,7 +265,7 @@ function useRightPaneResize({
       paneRightRef.current = paneRef.current?.getBoundingClientRect().right ?? event.clientX + paneWidth
       startResizeDrag(event)
     },
-    [paneWidth, startResizeDrag]
+    [paneRef, paneWidth, startResizeDrag]
   )
 
   const setPaneWidth = useCallback((nextWidth: number) => commitWidth(nextWidth), [commitWidth])
@@ -322,6 +327,7 @@ export function PersistentRightPaneHost({
   defaultWidth,
   maxWidth,
   cacheKey = ARTIFACT_RIGHT_PANE_CACHE_KEY,
+  widthPreset,
   onLayoutAnimationComplete,
   onFullWidthPhaseChange,
   onResizingChange,
@@ -330,7 +336,24 @@ export function PersistentRightPaneHost({
   const { t } = useTranslation()
   const reduceMotion = useReducedMotion()
   const animationControls = useAnimationControls()
-  const resolvedDefaultWidth = defaultWidth ?? (typeof width === 'number' ? width : ARTIFACT_RIGHT_PANE_DEFAULT_WIDTH)
+  const paneRef = useRef<HTMLDivElement>(null)
+  const [shellWidth, setShellWidth] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const shell = paneRef.current?.closest('[data-chat-app-shell-root]')
+    if (!shell || typeof ResizeObserver === 'undefined') return
+    const update = () => {
+      const measured = shell.getBoundingClientRect().width
+      setShellWidth(measured > 0 ? measured : null)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(shell)
+    return () => observer.disconnect()
+  }, [])
+  const resolvedDefaultWidth =
+    widthPreset === 'browser'
+      ? resolveRightPaneWidth(getRightPaneWidthPolicy(widthPreset), null, shellWidth)
+      : (defaultWidth ?? (typeof width === 'number' ? width : ARTIFACT_RIGHT_PANE_DEFAULT_WIDTH))
   const spaceCapRef = useRef<number | null>(null)
   const [mainRegionSizeState, setMainRegionSizeState] = useState<MainRegionSize | null>(null)
   const mainRegionWidth = mainRegionSizeState && mainRegionSizeState.width > 0 ? mainRegionSizeState.width : null
@@ -338,7 +361,8 @@ export function PersistentRightPaneHost({
     ? sizingPolicy.resolveMinWidth({ mainRegionWidth, minWidth })
     : minWidth
 
-  const { isResizing, paneRef, paneWidth, startResizing, setPaneWidth, resetStoredWidth } = useRightPaneResize({
+  const { isResizing, paneWidth, startResizing, setPaneWidth, resetStoredWidth } = useRightPaneResize({
+    paneRef,
     cacheKey,
     defaultWidth: resolvedDefaultWidth,
     sizingPolicy,

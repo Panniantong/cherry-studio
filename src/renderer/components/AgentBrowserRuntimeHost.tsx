@@ -152,6 +152,12 @@ const AgentBrowserGuest = memo(function AgentBrowserGuest({
     (overlays: HTMLDivElement | null) => runtime.update(sessionId, { overlays }, pageId),
     [runtime, sessionId, pageId]
   )
+  useEffect(() => {
+    if (!resource?.guest || !resource.ready || !resource.pendingNavigation) return
+    const { guest, pendingNavigation } = resource
+    runtime.update(sessionId, { pendingNavigation: undefined }, pageId)
+    void guest.loadURL(pendingNavigation.url).catch((error) => logger.debug('Browser navigation failed', { error }))
+  }, [pageId, resource, runtime, sessionId])
   if (!resource) return null
   const { sourceUrl, securityProfile, anchor } = resource
   const authorization = getGuestAuthorizationKey(securityProfile, sourceUrl)
