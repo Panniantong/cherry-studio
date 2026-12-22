@@ -6357,7 +6357,6 @@
   "settings.messages.input.context_usage_format.compact": "Compact",
   "settings.messages.input.context_usage_format.exact": "Exact",
   "settings.messages.input.context_usage_format.label": "Formatul de afișare a utilizării contextului",
-  "settings.messages.input.enable_quick_triggers": "Activează declanșatoarele / și @",
   "settings.messages.input.history_recall": "Rechemarea istoricului de introducere",
   "settings.messages.input.history_recall_arrow": "Săgeți sus / jos",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
