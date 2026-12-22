@@ -6444,7 +6444,6 @@
   "settings.messages.input.context_usage_format.compact": "Skrócony",
   "settings.messages.input.context_usage_format.exact": "Dokładny",
   "settings.messages.input.context_usage_format.label": "Format wyświetlania użycia kontekstu",
-  "settings.messages.input.enable_quick_triggers": "Otwieraj panel szybkiego dostępu w polu tekstowym klawiszem /",
   "settings.messages.input.history_recall": "Przywoływanie historii wpisów",
   "settings.messages.input.history_recall_arrow": "Strzałki w górę / w dół",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
