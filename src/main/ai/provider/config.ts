@@ -33,6 +33,7 @@ import {
   isAzureOpenAIProvider,
   isGeminiProvider,
   isOllamaProvider,
+  isSystemProvider,
   isVertexProvider,
   matchesPreset,
   resolveEndpointDialect
@@ -42,6 +43,7 @@ import { SystemProviderIds } from '@shared/utils/systemProviderId'
 import type { ProviderConfig } from '../types'
 import { type AppProviderId, appProviderIds, type AppProviderSettingsMap } from '../types'
 import { customFetch } from '../utils/customFetch'
+import { createPromptProgressFetch, type PromptProgressSink } from '../utils/promptProgressFetch'
 import {
   getBaseUrl,
   getExtraHeaders,
@@ -103,6 +105,7 @@ interface ProviderToAiSdkConfigOptions {
   utilityTask?: boolean
   routeOnly?: boolean
   resolvedEndpoint?: ResolvedEndpoint
+  promptProgressSink?: PromptProgressSink
 }
 
 export interface ResolvedProviderAiSdkConfig {
@@ -478,12 +481,20 @@ export async function resolveProviderAiSdkConfig(
   }
 
   const { config } = resolved
-  // Preserve provider-specific wrappers and the one-shot reasoning fallback (#24593).
-  const baseFetch = withReasoningParamFallback(config.providerSettings.fetch ?? customFetch)
   // Other adapters can silently finish empty streams after removing heartbeats.
   const isOpenAICompatibleChat =
     config.providerId === 'openai-compatible' &&
     (endpointType === ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS || endpointType === undefined)
+  const providerFetch = config.providerSettings.fetch ?? customFetch
+  // Keep prompt-progress inside reasoning fallback so dual rejections share one stripped retry.
+  const progressFetch =
+    isOpenAICompatibleChat && options?.promptProgressSink
+      ? createPromptProgressFetch(providerFetch, options.promptProgressSink, {
+          autoInject: !isSystemProvider(provider) || provider.authOptional === true
+        })
+      : providerFetch
+  // Preserve provider-specific wrappers and the one-shot reasoning fallback (#24593).
+  const baseFetch = withReasoningParamFallback(progressFetch)
   config.providerSettings.fetch = isOpenAICompatibleChat ? withSseKeepaliveFilter(baseFetch) : baseFetch
 
   return {
