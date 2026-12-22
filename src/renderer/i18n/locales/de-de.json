@@ -6352,7 +6352,6 @@
   "settings.messages.input.context_usage_format.compact": "Kompakt",
   "settings.messages.input.context_usage_format.exact": "Exakt",
   "settings.messages.input.context_usage_format.label": "Anzeigeformat der Kontextauslastung",
-  "settings.messages.input.enable_quick_triggers": "Aktivieren / und @ für Schnellmenü-Trigger",
   "settings.messages.input.history_recall": "Eingabeverlauf abrufen",
   "settings.messages.input.history_recall_arrow": "Pfeil nach oben / unten",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
