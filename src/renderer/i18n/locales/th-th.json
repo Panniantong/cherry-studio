@@ -6352,7 +6352,6 @@
   "settings.messages.input.context_usage_format.compact": "แบบย่อ",
   "settings.messages.input.context_usage_format.exact": "แบบเต็ม",
   "settings.messages.input.context_usage_format.label": "รูปแบบการแสดงการใช้บริบท",
-  "settings.messages.input.enable_quick_triggers": "เปิดใช้ / เพื่อเปิดแผงด่วนอินพุต",
   "settings.messages.input.history_recall": "เรียกคืนประวัติการป้อนข้อความ",
   "settings.messages.input.history_recall_arrow": "ลูกศรขึ้น / ลง",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
