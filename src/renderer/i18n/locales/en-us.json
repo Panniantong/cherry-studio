@@ -6352,7 +6352,6 @@
   "settings.messages.input.context_usage_format.compact": "Compact",
   "settings.messages.input.context_usage_format.exact": "Exact",
   "settings.messages.input.context_usage_format.label": "Context usage format",
-  "settings.messages.input.enable_quick_triggers": "Enable / to open the input quick panel",
   "settings.messages.input.history_recall": "Input history recall",
   "settings.messages.input.history_recall_arrow": "Up / Down arrows",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
