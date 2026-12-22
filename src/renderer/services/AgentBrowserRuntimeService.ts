@@ -23,7 +23,6 @@ export interface AgentBrowserResource {
   title: string
   favicon?: string
   ready: boolean
-  pendingNavigation?: { url: string }
   loading: boolean
   failed: boolean
   previewKey?: string
@@ -146,15 +145,7 @@ export class AgentBrowserRuntimeService {
         (existing.securityProfile === WebviewSecurityProfile.AgentHtmlArtifact
           ? WebviewSecurityProfile.AgentBrowser
           : existing.securityProfile))
-    this.update(sessionId, { sourceUrl: url, securityProfile, pendingNavigation: undefined }, pageId)
-  }
-
-  requestNavigation(sessionId: string, url: string, pageId?: string): boolean {
-    const existing = this.get(sessionId, pageId)
-    if (!this.owners.has(sessionId) || !existing) return false
-    const targetUrl = url === 'about:blank' ? url : normalizeBrowserEntryUrl(url)
-    this.update(sessionId, { pendingNavigation: { url: targetUrl } }, existing.pageId)
-    return true
+    this.update(sessionId, { sourceUrl: url, securityProfile }, pageId)
   }
 
   activate(sessionId: string, pageId: string): void {

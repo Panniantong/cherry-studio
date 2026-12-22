@@ -21,6 +21,7 @@ import type { CherryMessagePart, CherryUIMessage } from '@shared/data/types/mess
 import type { TranslateLanguage } from '@shared/data/types/translate'
 
 const translationMock = vi.hoisted(() => ({ t: (key: string) => key }))
+const translateFn = vi.hoisted(() => (key: string) => translationMock.t(key))
 
 const eventMocks = vi.hoisted(() => ({
   emit: vi.fn(),
@@ -40,6 +41,7 @@ const leafCapabilitiesMock = vi.hoisted(() => ({
 const routeState = vi.hoisted(() => ({
   enabled: false,
   present: true,
+  presentationEnabled: true,
   canOpen: true,
   accepted: true,
   owner: true,
@@ -47,23 +49,33 @@ const routeState = vi.hoisted(() => ({
 }))
 const routeActions = vi.hoisted(() => ({
   canOpen: vi.fn(() => routeState.canOpen),
+  isPresentationEnabled: vi.fn(() => routeState.presentationEnabled),
   tryOpen: vi.fn(() => routeState.accepted),
   minimize: vi.fn()
 }))
+const useOptionalRightPanelStateMock = vi.hoisted(() =>
+  vi.fn(() =>
+    routeState.present
+      ? {
+          presentationEnabled: routeState.presentationEnabled,
+          maximized: routeState.maximized,
+          isActive: () => false
+        }
+      : undefined
+  )
+)
 const runtimeState = vi.hoisted(() => ({
   resource: {} as { sourceUrl?: string; ready?: boolean; guest?: object | null } | undefined
 }))
 const runtimeMock = vi.hoisted(() => ({
+  openPage: vi.fn(() => (routeState.owner ? 'page-1' : undefined)),
   ensure: vi.fn(),
   get: vi.fn(() => (routeState.owner ? runtimeState.resource : undefined)),
   requestNavigation: vi.fn(() => true)
 }))
 vi.mock('@renderer/components/chat/panes/Shell', () => ({
   useOptionalRightPanelActions: () => (routeState.present ? routeActions : undefined),
-  useOptionalRightPanelState: () =>
-    routeState.present
-      ? { presentationEnabled: true, maximized: routeState.maximized, isActive: () => false }
-      : undefined
+  useOptionalRightPanelState: useOptionalRightPanelStateMock
 }))
 vi.mock('@renderer/services/AgentBrowserRuntimeService', () => ({ topicBrowserRuntimeService: runtimeMock }))
 
@@ -99,7 +111,32 @@ const { refetchTranslationLanguagesMock, useLanguagesMock } = vi.hoisted(() => {
     }))
   }
 })
-const useMessageErrorActionsMock = vi.hoisted(() => vi.fn<(options?: unknown) => Record<string, never>>(() => ({})))
+const errorActionsMock = vi.hoisted(() => ({}))
+const useMessageErrorActionsMock = vi.hoisted(() =>
+  vi.fn<(options?: unknown) => Record<string, never>>(() => errorActionsMock)
+)
+const headerCapabilitiesMock = vi.hoisted(() => ({ userProfile: undefined }))
+const messageListRenderConfigMock = vi.hoisted(() => ({
+  renderConfig: {
+    fontSize: 14,
+    multiModelMessageStyle: 'horizontal',
+    narrowMode: false,
+    showMessageOutline: false
+  },
+  updateRenderConfig: vi.fn()
+}))
+const messageSelectionControllerMock = vi.hoisted(() => ({
+  actions: {},
+  selection: {
+    isMultiSelectMode: false,
+    selectedMessageIds: []
+  }
+}))
+const messageUiStateCacheMock = vi.hoisted(() => ({
+  getMessageUiState: vi.fn(() => ({})),
+  updateMessageUiState: vi.fn()
+}))
+const navigateMock = vi.hoisted(() => vi.fn())
 const openRouteMock = vi.hoisted(() => vi.fn())
 const getMessageActivityStateMock = vi.hoisted(() =>
   vi.fn(() => ({
@@ -200,9 +237,7 @@ vi.mock('@renderer/components/chat/messages/hooks/useMessageExportActions', () =
 }))
 
 vi.mock('@renderer/components/chat/messages/hooks/useMessageHeaderCapabilities', () => ({
-  useMessageHeaderCapabilities: () => ({
-    userProfile: undefined
-  })
+  useMessageHeaderCapabilities: () => headerCapabilitiesMock
 }))
 
 vi.mock('@renderer/components/chat/messages/hooks/useMessageLeafCapabilities', () => ({
@@ -210,15 +245,7 @@ vi.mock('@renderer/components/chat/messages/hooks/useMessageLeafCapabilities', (
 }))
 
 vi.mock('@renderer/components/chat/messages/hooks/useMessageListRenderConfig', () => ({
-  useMessageListRenderConfig: () => ({
-    renderConfig: {
-      fontSize: 14,
-      multiModelMessageStyle: 'horizontal',
-      narrowMode: false,
-      showMessageOutline: false
-    },
-    updateRenderConfig: vi.fn()
-  })
+  useMessageListRenderConfig: () => messageListRenderConfigMock
 }))
 
 vi.mock('@renderer/components/chat/messages/hooks/useMessageMenuConfig', () => ({
@@ -226,20 +253,11 @@ vi.mock('@renderer/components/chat/messages/hooks/useMessageMenuConfig', () => (
 }))
 
 vi.mock('@renderer/components/chat/messages/hooks/useMessageSelectionController', () => ({
-  useMessageSelectionController: () => ({
-    actions: {},
-    selection: {
-      isMultiSelectMode: false,
-      selectedMessageIds: []
-    }
-  })
+  useMessageSelectionController: () => messageSelectionControllerMock
 }))
 
 vi.mock('@renderer/components/chat/messages/hooks/useMessageUiStateCache', () => ({
-  useMessageUiStateCache: () => ({
-    getMessageUiState: vi.fn(() => ({})),
-    updateMessageUiState: vi.fn()
-  })
+  useMessageUiStateCache: () => messageUiStateCacheMock
 }))
 
 vi.mock('@renderer/components/chat/messages/messageListProviderBuilder', () => ({
@@ -294,12 +312,12 @@ vi.mock('@shared/utils/model', () => ({
 }))
 
 vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn()
+  useNavigate: () => navigateMock
 }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => translationMock.t(key)
+    t: translateFn
   })
 }))
 
@@ -376,11 +394,14 @@ describe('useHomeMessageListProviderValue topic image actions', () => {
     Object.assign(routeState, {
       enabled: false,
       present: true,
+      presentationEnabled: true,
       canOpen: true,
       accepted: true,
       owner: true,
       maximized: false
     })
+    useOptionalRightPanelStateMock.mockClear()
+    runtimeMock.openPage.mockClear()
     chatWriteMock.canStartNewContext = true
     messageEditingMock.editingMessageId = null
     messageEditingMock.editingMessage = null
@@ -401,11 +422,11 @@ describe('useHomeMessageListProviderValue topic image actions', () => {
     })
   })
 
-  it('routes eligible Chat links and delegates all declined activations once', () => {
-    runtimeState.resource = { sourceUrl: 'https://example.com/page', ready: true, guest: {} }
+  it('routes eligible Chat links via openPage docked and delegates all declined activations once', () => {
     Object.assign(routeState, {
       enabled: true,
       present: true,
+      presentationEnabled: true,
       canOpen: true,
       accepted: true,
       owner: true,
@@ -420,11 +441,13 @@ describe('useHomeMessageListProviderValue topic image actions', () => {
     act(() => {
       void value?.actions.openExternalUrl?.(url)
     })
-    expect(runtimeMock.ensure).toHaveBeenCalledWith('topic-a', url)
-    expect(runtimeMock.requestNavigation).toHaveBeenCalledWith('topic-a', url)
-    expect(routeActions.tryOpen).toHaveBeenCalledWith('browser', { userInitiated: true })
-    expect(routeActions.minimize).toHaveBeenCalled()
+    expect(runtimeMock.openPage).toHaveBeenCalledExactlyOnceWith('topic-a', url)
+    expect(runtimeMock.ensure).not.toHaveBeenCalled()
+    expect(runtimeMock.requestNavigation).not.toHaveBeenCalled()
+    expect(routeActions.tryOpen).toHaveBeenCalledExactlyOnceWith('browser', { userInitiated: true, dock: true })
+    expect(routeActions.minimize).not.toHaveBeenCalled()
     expect(leafCapabilitiesMock.openExternalUrl).not.toHaveBeenCalled()
+
     const fallback = (target: string, options?: { preserveDefaultRouting?: boolean }) => {
       leafCapabilitiesMock.openExternalUrl.mockClear()
       act(() => {
@@ -434,12 +457,34 @@ describe('useHomeMessageListProviderValue topic image actions', () => {
     }
     for (const target of ['mailto:a@example.com', '#anchor', '/app/chat', 'http://file/attachment']) fallback(target)
     fallback(url, { preserveDefaultRouting: true })
-    for (const change of [{ enabled: false }, { present: false }, { owner: false }, { accepted: false }]) {
-      Object.assign(routeState, { enabled: true, present: true, owner: true, accepted: true }, change)
+    for (const change of [
+      { enabled: false },
+      { present: false },
+      { presentationEnabled: false },
+      { canOpen: false },
+      { owner: false },
+      { accepted: false }
+    ]) {
+      Object.assign(
+        routeState,
+        { enabled: true, present: true, presentationEnabled: true, canOpen: true, owner: true, accepted: true },
+        change
+      )
+      routeActions.tryOpen.mockClear()
       view.rerender(<MessageListAdapterHarness topic={createTopic('topic-a')} onValue={onValue} />)
       fallback(url)
+      if ('owner' in change) {
+        expect(routeActions.tryOpen).not.toHaveBeenCalled()
+      }
     }
-    Object.assign(routeState, { enabled: true, present: true, owner: true, accepted: true })
+    Object.assign(routeState, {
+      enabled: true,
+      present: true,
+      presentationEnabled: true,
+      canOpen: true,
+      owner: true,
+      accepted: true
+    })
     view.rerender(
       <MessageListAdapterHarness topic={createTopic('topic-a')} imageActionConsumer="capture" onValue={onValue} />
     )
@@ -447,56 +492,50 @@ describe('useHomeMessageListProviderValue topic image actions', () => {
     routeState.enabled = false
   })
 
-  it('loads a first Chat link through src without explicit navigation or fallback', () => {
-    routeState.enabled = true
-    const url = 'https://example.com/page'
-    runtimeState.resource = undefined
-    runtimeMock.ensure.mockImplementationOnce(() => {
-      runtimeState.resource = { sourceUrl: url, ready: false, guest: null }
-    })
+  it('keeps actions stable across panel state changes without adding a RightPanelStateContext subscription', () => {
+    const topic = createTopic('topic-a')
+    const trigger = vi.fn()
     let value: MessageListProviderValue | undefined
-    render(<MessageListAdapterHarness topic={createTopic('topic-a')} onValue={(nextValue) => (value = nextValue)} />)
+    const onValue = (next: MessageListProviderValue) => {
+      value = next
+    }
 
-    act(() => {
-      void value?.actions.openExternalUrl?.(url)
-    })
+    mockUseMutation.withImplementation(
+      () => ({
+        trigger,
+        isLoading: false,
+        error: undefined
+      }),
+      () => {
+        // useProfilePaneToggle() already makes one pre-existing useOptionalRightPanelState() call per render.
+        routeState.enabled = false
+        const view = render(<MessageListAdapterHarness topic={topic} onValue={onValue} />)
+        expect(useOptionalRightPanelStateMock).toHaveBeenCalledTimes(1)
+        const disabledActions = value?.actions
 
-    expect(runtimeMock.ensure).toHaveBeenCalledWith('topic-a', url)
-    expect(routeActions.tryOpen).toHaveBeenCalledWith('browser', { userInitiated: true })
-    expect(runtimeMock.requestNavigation).not.toHaveBeenCalled()
-    expect(leafCapabilitiesMock.openExternalUrl).not.toHaveBeenCalled()
-  })
+        useOptionalRightPanelStateMock.mockClear()
+        routeState.presentationEnabled = false
+        routeState.maximized = true
+        view.rerender(<MessageListAdapterHarness topic={topic} onValue={onValue} />)
+        expect(useOptionalRightPanelStateMock).toHaveBeenCalledTimes(1)
+        expect(value?.actions).toBe(disabledActions)
 
-  it('explicitly navigates a ready Chat guest when reopening its source URL', () => {
-    routeState.enabled = true
-    const url = 'https://example.com/page'
-    runtimeState.resource = { sourceUrl: url, ready: true, guest: {} }
-    let value: MessageListProviderValue | undefined
-    render(<MessageListAdapterHarness topic={createTopic('topic-a')} onValue={(nextValue) => (value = nextValue)} />)
+        useOptionalRightPanelStateMock.mockClear()
+        routeState.enabled = true
+        routeState.presentationEnabled = true
+        routeState.maximized = false
+        view.rerender(<MessageListAdapterHarness topic={topic} onValue={onValue} />)
+        expect(useOptionalRightPanelStateMock).toHaveBeenCalledTimes(1)
+        const enabledActions = value?.actions
 
-    act(() => {
-      void value?.actions.openExternalUrl?.(url)
-    })
-
-    expect(runtimeMock.requestNavigation).toHaveBeenCalledExactlyOnceWith('topic-a', url)
-  })
-
-  it('loads a changed Chat source URL without explicit navigation', () => {
-    routeState.enabled = true
-    const url = 'https://example.com/page'
-    runtimeState.resource = { sourceUrl: 'https://previous.example/', ready: true, guest: {} }
-    runtimeMock.ensure.mockImplementationOnce(() => {
-      runtimeState.resource = { ...runtimeState.resource, sourceUrl: url }
-    })
-    let value: MessageListProviderValue | undefined
-    render(<MessageListAdapterHarness topic={createTopic('topic-a')} onValue={(nextValue) => (value = nextValue)} />)
-
-    act(() => {
-      void value?.actions.openExternalUrl?.(url)
-    })
-
-    expect(runtimeMock.ensure).toHaveBeenCalledWith('topic-a', url)
-    expect(runtimeMock.requestNavigation).not.toHaveBeenCalled()
+        useOptionalRightPanelStateMock.mockClear()
+        routeState.presentationEnabled = false
+        routeState.maximized = true
+        view.rerender(<MessageListAdapterHarness topic={topic} onValue={onValue} />)
+        expect(useOptionalRightPanelStateMock).toHaveBeenCalledTimes(1)
+        expect(value?.actions).toBe(enabledActions)
+      }
+    )
   })
 
   it('exposes generated image reference actions only to normal message interactions', () => {

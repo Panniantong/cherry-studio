@@ -28,11 +28,11 @@ Status: proposed
 
 路由归 `homeMessageListAdapter.tsx` 所有，其 provider 已拥有 `topicId`（`src/renderer/pages/home/messages/homeMessageListAdapter.tsx:114`）。在展开叶节点动作之后覆盖 `openExternalUrl`（`src/renderer/pages/home/messages/homeMessageListAdapter.tsx:861`）。不在主进程拦截，不新增 IPC 或 DataApi 端点：`openWebsite()` 不携带话题身份（`src/main/services/MainWindowService.ts:582`），主进程无法知道激活属于哪个话题标签页。智能体会话及其他界面保留现有路由。
 
-只有同时满足以下条件，主界面 Chat 激活才符合新路由要求：新偏好为 true、处于正常交互式渲染、话题身份与可选的面板状态及动作均存在、允许展示、浏览器面板已就绪，且 `resolveSafeExternalUrl()` 解析得到的协议严格为 `http:` 或 `https:`。旧式 `http://file/` 附件 URL 不在范围内。截图渲染、归属或展示不可用、其他协议及所有其他不符合条件的情况，都恰好一次委托给现有打开器。如果打开过程中失去归属，该次激活也恰好一次交给现有打开器。
+只有同时满足以下条件，主界面 Chat 激活才符合新路由要求：新偏好为 true、处于正常交互式渲染、话题身份与可选的面板动作均存在、允许展示、浏览器面板已就绪，且 `resolveSafeExternalUrl()` 解析得到的协议严格为 `http:` 或 `https:`。旧式 `http://file/` 附件 URL 不在范围内。截图渲染、归属或展示不可用、其他协议及所有其他不符合条件的情况，都恰好一次委托给现有打开器。如果打开过程中失去归属，该次激活也恰好一次交给现有打开器。
 
 只有无修饰键的主键点击或等效键盘激活采用新路由。Markdown 锚点已有修饰键和非主键激活保护（`src/renderer/components/chat/messages/markdown/Link.tsx:38`）。引用悬浮卡片和 HTTP 工具结果链接目前忽略修饰键（`src/renderer/components/chat/citations/WebCitation.tsx:136`、`src/renderer/components/chat/messages/tools/shared/ToolResultLink.tsx:43`）；这些注释界面通过消息动作传递 `preserveDefaultRouting` 提示，保留当前行为，不统一其事件处理。锚点、应用路由、工作区文件和需要确认的协议保留现有处理，包括确认与取消。
 
-接受打开请求后，面板最终处于停靠状态，即使此前另一个面板已最大化。在面板内导航后，再次显式激活原始 URL，会让现有 guest 返回该 URL。目前 `ensure()` 比较的是最初请求的 `sourceUrl`，因此重复请求不会产生效果（`src/renderer/services/AgentBrowserRuntimeService.ts:53`）；显式激活必须表达导航，而非仅确保资源存在。
+接受打开请求后，面板最终处于停靠状态，即使此前另一个面板已最大化。路由调用 `openPage()`（`src/renderer/services/AgentBrowserRuntimeService.ts:83`），与引用面板和智能体右侧面板打开链接保持一致：若已有相同 URL 和安全配置的标签页则复用并激活，否则新建标签页，不覆盖当前用户正在浏览或 Assistant 正在执行的活动标签页。适配器通过 `RightPanelActions.isPresentationEnabled` 读取展示可用性，而不订阅 `RightPanelStateContext`，确保无关的右侧面板状态变化不会重建消息列表动作引用。
 
 ### 关闭与展示身份
 
@@ -50,7 +50,7 @@ Status: proposed
 
 `null` 表示用户尚未作出选择。浏览器宽度未设置时，请求约为聊天 shell 宽度的三分之一：1200 px 的 shell 请求 400 px，1500 px 的 shell 请求 500 px。随后，该请求沿用现有的 255 px 面板最小宽度、360 px 中央区域舒适宽度、200 px 中央区域下限，以及按比例让出空间的规则（`src/renderer/components/chat/shell/paneLayout.ts:2`、`src/renderer/components/chat/shell/paneLayout.ts:20`、`src/renderer/components/chat/shell/paneWidthPolicy.ts:14`）。
 
-不会在每次 shell 调整大小时持久化比例解析结果。用户调整的宽度优先，并通过现有缓存策略保留。渲染和侧栏自动折叠预测使用同一宽度解析；后者已经共享停靠宽度计算（`src/renderer/components/chat/shell/paneWidthPolicy.ts:51`），因此两者不能对浏览器请求宽度产生分歧。
+不会在每次 shell 调整大小时持久化比例解析结果。用户调整的宽度优先，并通过现有缓存策略保留；双击浏览器分隔线会将已存宽度重置为 `null`，重新恢复动态三分之一比例。渲染和侧栏自动折叠预测使用同一宽度解析；后者已经共享停靠宽度计算（`src/renderer/components/chat/shell/paneWidthPolicy.ts:51`），因此两者不能对浏览器请求宽度产生分歧。
 
 ## Alternatives considered
 
@@ -68,7 +68,7 @@ Status: proposed
 - AC3 — 开关关闭时、不符合条件的激活、修饰键或中键激活、`mailto:`、锚点、应用路由、工作区文件、`http://file/` URL 和需要确认的协议均保留原有行为，包括确认对话框及其取消操作。 (verification: markdown、工具结果和引用界面的渲染进程测试 + Electron 修饰键矩阵)
 - AC4 — 后退、前进和重新加载驱动真实 guest；关闭使布局恢复正常：占位宽度为零、展示隐藏且不可交互、输入框可用、经典布局打开覆盖值为 `false`，空间允许时释放侧栏自动折叠；不恢复先前选中的面板。 (verification: `RightPanel`、`RightPaneHost` 和 `useClassicLayoutRightPaneOpen` 测试 + Electron 几何测量)
 - AC5 — 浏览器宽度未设置时请求约为 shell 宽度的三分之一，用户调整的宽度保留且优先，其他面板宽度不变，自动折叠预测使用同一解析。 (verification: `paneLayout`、`RightPaneHost`、`ChatAppShell` 和 `useWindowScopedPersistCache` 测试 + Electron 在 1200 和 1500 px 下测量)
-- AC6 — 面板内导航后重新激活原始链接，会让 guest 返回该 URL；打开过程中失去归属时，恰好一次回退到现有打开器。 (verification: 运行时渲染进程测试 + Electron)
+- AC6 — 打开 Chat 链接保留现有活动标签页（含 Assistant 正在执行的标签页），已有同 URL 同安全配置标签页时复用并激活，否则新建标签页；失去话题归属时恰好一次回退到现有打开器，且不打开空面板。 (verification: 运行时与适配器渲染进程测试 + Electron)
 - AC7 — 每个新增渲染进程字符串在所有随产品发布的语言中均完成翻译，且 i18n 检查通过。 (verification: i18n 检查)
 
 ## Risks

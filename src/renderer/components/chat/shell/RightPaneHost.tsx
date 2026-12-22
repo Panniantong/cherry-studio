@@ -13,6 +13,7 @@ import {
   ARTIFACT_RIGHT_PANE_CLOSE_DRAG_OVERSHOOT,
   ARTIFACT_RIGHT_PANE_DEFAULT_WIDTH,
   ARTIFACT_RIGHT_PANE_MIN_WIDTH,
+  BROWSER_RIGHT_PANE_CACHE_KEY,
   CHAT_SHELL_PANE_WIDTH,
   CHAT_SHELL_TRANSITION,
   getRightPaneWindowCacheKey,
@@ -270,10 +271,15 @@ function useRightPaneResize({
 
   const setPaneWidth = useCallback((nextWidth: number) => commitWidth(nextWidth), [commitWidth])
   const resetStoredWidth = useCallback(() => {
+    if (sizingPolicyRef.current?.resetWidth === undefined && cacheKey === BROWSER_RIGHT_PANE_CACHE_KEY) {
+      setStoredWidth(null)
+      sizingPolicyRef.current?.onResetWidth?.()
+      return
+    }
     const resetTarget = sizingPolicyRef.current?.resetWidth ?? clampRightPaneWidth(defaultWidth, minWidth, maxWidth)
     setStoredWidth(resetTarget)
     sizingPolicyRef.current?.onResetWidth?.()
-  }, [defaultWidth, maxWidth, minWidth, setStoredWidth])
+  }, [cacheKey, defaultWidth, maxWidth, minWidth, setStoredWidth])
 
   return {
     isResizing,

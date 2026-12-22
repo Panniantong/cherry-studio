@@ -34,7 +34,7 @@ import {
 } from '@renderer/components/chat/messages/utils/messageImageRuntimeActions'
 import { getMessageListItemModel, toMessageListItem } from '@renderer/components/chat/messages/utils/messageListItem'
 import { useProfilePaneToggle } from '@renderer/components/chat/panes/profile'
-import { useOptionalRightPanelActions, useOptionalRightPanelState } from '@renderer/components/chat/panes/Shell'
+import { useOptionalRightPanelActions } from '@renderer/components/chat/panes/Shell'
 import { CherryCloudModelSelector as ModelSelector } from '@renderer/components/cherryCloud/CherryCloudModelSelector'
 import { type ModelSelectorFilter } from '@renderer/components/ModelSelector'
 import { useChatWrite } from '@renderer/hooks/chat/ChatWriteContext'
@@ -130,7 +130,6 @@ export function useHomeMessageListProviderValue({
   const [messageNavigation] = usePreference('chat.message.navigation_mode')
   const [openChatLinksInRightPanel] = usePreference('app.browser.open_chat_links_in_right_panel')
   const panelActions = useOptionalRightPanelActions()
-  const panelState = useOptionalRightPanelState()
   const { t } = useTranslation()
   const normalInteractionsEnabled = imageActionConsumer !== 'capture'
   const [translationLanguagesRequested, setTranslationLanguagesRequested] = useState(false)
@@ -909,21 +908,15 @@ export function useHomeMessageListProviderValue({
           !options?.preserveDefaultRouting &&
           normalInteractionsEnabled &&
           topicId &&
-          panelState?.presentationEnabled &&
-          panelActions?.canOpen('browser') &&
+          panelActions?.isPresentationEnabled?.() &&
+          panelActions.canOpen('browser') &&
           parsedUrl &&
           !parsedUrl.username &&
           !parsedUrl.password &&
           !/^http:\/\/file\//i.test(url)
         ) {
-          const previous = topicBrowserRuntimeService.get(topicId)
-          topicBrowserRuntimeService.ensure(topicId, parsedUrl.href)
-          if (topicBrowserRuntimeService.get(topicId) && panelActions.tryOpen('browser', { userInitiated: true })) {
-            if (panelState.maximized) panelActions.minimize()
-            // src already loads the URL; avoid a second request and only navigate back after browsing elsewhere.
-            if (previous?.ready && previous.guest && previous.sourceUrl === parsedUrl.href) {
-              topicBrowserRuntimeService.requestNavigation(topicId, parsedUrl.href)
-            }
+          const pageId = topicBrowserRuntimeService.openPage(topicId, parsedUrl.href)
+          if (pageId && panelActions.tryOpen('browser', { userInitiated: true, dock: true })) {
             return
           }
         }
@@ -980,7 +973,6 @@ export function useHomeMessageListProviderValue({
       leafCapabilities,
       openChatLinksInRightPanel,
       panelActions,
-      panelState,
       topicId,
       navigateToRoute,
       loadOlder,

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ButtonHTMLAttributes, ErrorInfo, PropsWithChildren, ReactNode } from 'react'
-import { Activity, useLayoutEffect, useState } from 'react'
+import { Activity, memo, useLayoutEffect, useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Tooltip } from '@cherrystudio/ui'
@@ -113,6 +113,8 @@ vi.mock('../../../shell/RightPaneHost', () => ({
     minWidth,
     open,
     onFullWidthPhaseChange,
+    onLayoutAnimationComplete,
+    onResizingChange,
     widthPreset
   }: PropsWithChildren<{
     cacheKey?: string
@@ -122,6 +124,8 @@ vi.mock('../../../shell/RightPaneHost', () => ({
     minWidth?: number
     open: boolean
     onFullWidthPhaseChange?: (active: boolean) => void
+    onLayoutAnimationComplete?: (mode: 'closed' | 'docked' | 'maximized') => void
+    onResizingChange?: (active: boolean) => void
   }>) => {
     useLayoutEffect(() => {
       if (maximized) onFullWidthPhaseChange?.(true)
@@ -138,6 +142,15 @@ vi.mock('../../../shell/RightPaneHost', () => ({
         data-open={String(open)}>
         <button type="button" onClick={() => onFullWidthPhaseChange?.(false)}>
           settle pane
+        </button>
+        <button type="button" onClick={() => onResizingChange?.(true)}>
+          start resize
+        </button>
+        <button type="button" onClick={() => onResizingChange?.(false)}>
+          stop resize
+        </button>
+        <button type="button" onClick={() => onLayoutAnimationComplete?.('maximized')}>
+          finish layout
         </button>
         {children}
       </div>
@@ -649,5 +662,90 @@ describe('RightPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'open restricted' }))
     expect(screen.getByTestId('probe-maximized')).toHaveTextContent('false')
+  })
+
+  it('restores a maximized pane to docked when tryOpen passes dock: true', () => {
+    function DockProbe() {
+      const state = useRightPanelState()
+      const actions = useRightPanelActions()
+      return (
+        <>
+          <output data-testid="dock-active">{state.activePanelId ?? ''}</output>
+          <output data-testid="dock-maximized">{String(state.presentationMaximized)}</output>
+          <button type="button" onClick={() => actions.toggleMaximized()}>
+            toggle max
+          </button>
+          <button type="button" onClick={() => actions.tryOpen('first', { userInitiated: true, dock: true })}>
+            open docked
+          </button>
+        </>
+      )
+    }
+
+    render(
+      <RightPanelProvider capabilities={capabilities} scope={readyScope} defaultOpen defaultPanelId="first">
+        <DockProbe />
+        <RightPanelViewport>
+          <RightPanel />
+        </RightPanelViewport>
+      </RightPanelProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'toggle max' }))
+    expect(screen.getByTestId('dock-maximized')).toHaveTextContent('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'open docked' }))
+    expect(screen.getByTestId('dock-maximized')).toHaveTextContent('false')
+    expect(screen.getByTestId('dock-active')).toHaveTextContent('first')
+  })
+
+  it('keeps RightPanelActions referentially stable and tracks isPresentationEnabled across panel state changes', () => {
+    const seenActions: ReturnType<typeof useRightPanelActions>[] = []
+    let consumerRenders = 0
+    let latestActions: ReturnType<typeof useRightPanelActions> | undefined
+
+    const ActionsOnlyConsumer = memo(function ActionsOnlyConsumer() {
+      const actions = useRightPanelActions()
+      consumerRenders += 1
+      seenActions.push(actions)
+      latestActions = actions
+      return (
+        <button type="button" onClick={() => actions.toggleMaximized()}>
+          toggle max
+        </button>
+      )
+    })
+
+    const view = (present: boolean) => (
+      <RightPanelProvider
+        capabilities={capabilities}
+        scope={readyScope}
+        defaultOpen
+        defaultPanelId="first"
+        present={present}>
+        <ActionsOnlyConsumer />
+        <RightPanelViewport>
+          <RightPanel />
+        </RightPanelViewport>
+      </RightPanelProvider>
+    )
+
+    const { rerender } = render(view(true))
+    expect(latestActions?.isPresentationEnabled?.()).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'toggle max' }))
+    fireEvent.click(screen.getByRole('button', { name: 'finish layout' }))
+    fireEvent.click(screen.getByRole('button', { name: 'start resize' }))
+    fireEvent.click(screen.getByRole('button', { name: 'stop resize' }))
+    fireEvent.click(screen.getByRole('button', { name: 'settle pane' }))
+
+    rerender(view(false))
+    expect(latestActions?.isPresentationEnabled?.()).toBe(false)
+
+    rerender(view(true))
+    expect(latestActions?.isPresentationEnabled?.()).toBe(true)
+
+    expect(consumerRenders).toBe(1)
+    expect(seenActions.every((entry) => Object.is(entry, seenActions[0]))).toBe(true)
   })
 })
