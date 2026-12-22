@@ -18,7 +18,7 @@ The runtime reads the latest policy through a ref updated in its existing layout
 
 ## Alternatives considered
 
-- Route history through the command/shortcut system: rejected because [CommandProvider.tsx:140](../../../../src/renderer/components/command/CommandProvider.tsx) skips unmodified shortcuts when an editable target is focused, and [useCommandContext.ts:6](../../../../src/renderer/hooks/command/useCommandContext.ts) declares no composer-focus context key. Changing that system would broaden this feature beyond composer history.
+- Route history through the command/shortcut system: rejected because `handleKeyDown` in [CommandProvider.tsx](../../../../src/renderer/components/command/CommandProvider.tsx) skips unmodified shortcuts when an editable target is focused, and `RendererCommandContextKey` in [useCommandContext.ts](../../../../src/renderer/hooks/command/useCommandContext.ts) declares no composer-focus context key. Changing that system would broaden this feature beyond composer history.
 - Parse modifier flags locally: rejected because the existing matcher already owns platform normalization and exact chord matching.
 - Change the default or promise caret movement when disabled: rejected. Existing users retain plain arrows, and disabling only relinquishes history interception; the editor and other handlers still own caret behavior.
 
@@ -28,8 +28,8 @@ History storage and draft restoration remain unchanged. The user can avoid plain
 
 ## Verification
 
-- Regression — Targeted renderer run: 6 suites, 289 tests passed, 0 failed (composer guard, runtime, lazy fallback, unresolved-runtime policy, settings row, and settings search).
-- Regression — Renderer input matcher suite: 10 tests passed, 0 failed. Shared shortcut suite: 32 tests passed, 0 failed.
-- Regression — Baseline guard probe: 6 controls passed and 6 expected failures (`expected true to be false`). Baseline surface policy cases: 6 expected failures; 173 unrelated tests skipped by the name filter.
-- Regression — Renderer and E2E TypeScript projects passed with 0 errors. `i18n-check.ts` passed for 96,476 translations. Changed-file Oxlint, ESLint, formatting, and `git diff --check` passed; the Electron spec is ignored by lint configuration and checked by TypeScript and formatting. ESLint reported one ignored-file warning and 0 errors.
-- Acceptance — Real Electron run of `tests/e2e/smoke/composerInputHistory.test.ts` (isolated profile, English UI): default recall, primary-modifier recall, disabled mode, a live mode switch without remounting the editor, and relaunch persistence all behave as specified.
+- Regression — Targeted renderer Vitest run: 5 suites, 306 tests passed, 0 failed (`useInputHistory.test.ts`, `ComposerSurface.test.tsx`, `ComposerSurface.historyRecall.test.tsx`, `ChatPreferenceSections.test.tsx`, `searchEngine.test.ts`).
+- Regression — Short-circuit probe (`ComposerSurface.test.tsx -t "skips endOfTextblock"`): failed before short-circuiting (`3 failed`: `view.endOfTextblock` called once for `off`/`{}`, `arrow`/`{shiftKey:true}`, and `ctrl_arrow`/`{}`); passed after (`3 passed | 193 skipped`).
+- Regression — `pnpm i18n:check` passed (161,922 translations). `pnpm i18n:unused:check` failed before removing `settings.messages.input.enable_quick_triggers` (1 unused renderer key) and passed after (0 unused keys: renderer 7,935, main 436, file-preview 44).
+- Regression — `pnpm typecheck:e2e` passed (0 errors). After `pnpm run build:agent-runtimes`, `pnpm typecheck:web` reported 0 errors in PR-touched files and 3 pre-existing errors in unrelated files (`AssistantHistoryRecords.tsx`, `useSessionItemMenuActions.ts`, `Topics.tsx`). Changed-file `oxfmt --check` and `pnpm lint` (`oxlint --deny-warnings` plus `check:case-collisions` on 16,741 tracked files) passed.
+- Acceptance — Real Electron smoke run of `tests/e2e/smoke/composerInputHistory.test.ts` (isolated profile, English UI, rebuilt `out/`): failed before the rework at `chooseRecall` waiting 30s for the removed sidebar Settings button; passed after adopting `openSettings`, `launchSmokeElectron`, `closeElectronApp`, and renderer entry path selection (`1 passed`, 13.4s test / 13.7s total).

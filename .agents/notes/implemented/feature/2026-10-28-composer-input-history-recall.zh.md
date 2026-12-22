@@ -18,7 +18,7 @@ Status: implemented
 
 ## Alternatives considered
 
-- 通过命令/快捷键系统处理历史：不采用，因为 [CommandProvider.tsx:140](../../../../src/renderer/components/command/CommandProvider.tsx) 会在可编辑目标获得焦点时跳过无修饰键快捷键，而 [useCommandContext.ts:6](../../../../src/renderer/hooks/command/useCommandContext.ts) 未声明输入框焦点上下文键。更改该系统会使此功能超出输入框历史的范围。
+- 通过命令/快捷键系统处理历史：不采用，因为 [CommandProvider.tsx](../../../../src/renderer/components/command/CommandProvider.tsx) 中的 `handleKeyDown` 会在可编辑目标获得焦点时跳过无修饰键快捷键，而 [useCommandContext.ts](../../../../src/renderer/hooks/command/useCommandContext.ts) 中的 `RendererCommandContextKey` 未声明输入框焦点上下文键。更改该系统会使此功能超出输入框历史的范围。
 - 在本地解析修饰键标志：不采用，因为现有匹配器已负责平台归一化和精确组合键匹配。
 - 更改默认值或承诺禁用时移动光标：不采用。现有用户保留普通方向键行为，而禁用仅表示放弃历史拦截；光标行为仍由编辑器和其他处理器负责。
 
@@ -28,8 +28,8 @@ Status: implemented
 
 ## Verification
 
-- Regression — 定向 renderer 运行：6 个套件、289 项测试通过，0 项失败（输入框守卫、运行时、延迟加载回退、运行时未加载时的策略、设置行和设置搜索）。
-- Regression — Renderer 输入匹配器套件：10 项测试通过，0 项失败。Shared 快捷键套件：32 项测试通过，0 项失败。
-- Regression — 基线守卫探针：6 项对照通过，6 项预期失败（`expected true to be false`）。基线界面策略用例：6 项预期失败；名称过滤器跳过了 173 项无关测试。
-- Regression — Renderer 和 E2E TypeScript 项目通过，0 项错误。`i18n-check.ts` 通过，共检查 96,476 条翻译。变更文件的 Oxlint、ESLint、格式检查及 `git diff --check` 通过；Electron 规格被 lint 配置忽略，由 TypeScript 和格式检查覆盖。ESLint 报告了 1 条文件被忽略的警告，0 项错误。
-- Acceptance — 真实 Electron 运行 `tests/e2e/smoke/composerInputHistory.test.ts`（隔离 profile、英文界面）：默认召回、主修饰键召回、禁用模式、不重建编辑器的运行中切换，以及重启后的持久性均符合约定。
+- Regression — 定向 renderer Vitest 运行：5 个套件、306 项测试通过，0 项失败（`useInputHistory.test.ts`、`ComposerSurface.test.tsx`、`ComposerSurface.historyRecall.test.tsx`、`ChatPreferenceSections.test.tsx`、`searchEngine.test.ts`）。
+- Regression — 短路回归探针（`ComposerSurface.test.tsx -t "skips endOfTextblock"`）：短路前失败（3 项失败：`off`/`{}`、`arrow`/`{shiftKey:true}`、`ctrl_arrow`/`{}` 下均调用了 1 次 `view.endOfTextblock`）；短路后通过（3 项通过，193 项跳过）。
+- Regression — `pnpm i18n:check` 通过（已校验 161,922 条翻译）。`pnpm i18n:unused:check` 在移除 `settings.messages.input.enable_quick_triggers` 前失败（1 个未使用的 renderer 键），移除后通过（0 个未使用键：renderer 7,935、main 436、file-preview 44）。
+- Regression — `pnpm typecheck:e2e` 通过（0 项错误）。运行 `pnpm run build:agent-runtimes` 后，`pnpm typecheck:web` 在本 PR 改动文件中报告 0 项错误，其余 3 项为无关文件的既有错误（`AssistantHistoryRecords.tsx`、`useSessionItemMenuActions.ts`、`Topics.tsx`）。变更文件的 `oxfmt --check` 与 `pnpm lint`（`oxlint --deny-warnings` 与 16,741 个跟踪文件的 `check:case-collisions`）通过。
+- Acceptance — 真实 Electron smoke 运行 `tests/e2e/smoke/composerInputHistory.test.ts`（隔离 profile、英文界面、重新构建 `out/`）：修复前在 `chooseRecall` 等待已移除的侧边栏 Settings 按钮 30s 超时失败；改用 `openSettings`、`launchSmokeElectron`、`closeElectronApp` 及 renderer 入口路径选窗后通过（1 项通过，用例 13.4s / 总计 13.7s）。

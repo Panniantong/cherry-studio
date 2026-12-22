@@ -5533,6 +5533,23 @@ describe('ComposerSurface', () => {
       expect(onInputHistoryNavigate).not.toHaveBeenCalled()
     })
 
+    it.each([
+      ['off', {}],
+      ['arrow', { shiftKey: true }],
+      ['ctrl_arrow', {}]
+    ] as const)('skips endOfTextblock measurement when recall policy %s rejects keydown %j', (mode, eventInit) => {
+      MockUsePreferenceUtils.setPreferenceValue('chat.input.history_recall', mode)
+      const onInputHistoryNavigate = vi.fn(() => true)
+      render(<ComposerSurface {...baseProps} text="hello" onInputHistoryNavigate={onInputHistoryNavigate} />)
+      const view = buildView(true, false)
+      const event = new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true, ...eventInit })
+      const handled = mocks.editorOptions.editorProps.handleKeyDown(view, event)
+      expect(handled).toBe(false)
+      expect(event.defaultPrevented).toBe(false)
+      expect(onInputHistoryNavigate).not.toHaveBeenCalled()
+      expect(view.endOfTextblock).not.toHaveBeenCalled()
+    })
+
     it('history recall policy updates the retained editor handler without recreating the editor', () => {
       mocks.stabilizeEditor = true
       const onInputHistoryNavigate = vi.fn(() => true)

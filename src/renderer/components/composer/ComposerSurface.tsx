@@ -311,6 +311,7 @@ function DeferredComposerSurface(props: ComposerSurfaceProps) {
     if (!props.onInputHistoryNavigate) return false
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return false
     const isHistoryShortcut = historyRecall !== 'off' && matchesHistoryRecallShortcut(event, historyRecall)
+    if (!isHistoryShortcut) return false
 
     const input = event.currentTarget
     const isAllSelected =

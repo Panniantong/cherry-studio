@@ -1,6 +1,5 @@
 import { rm } from 'node:fs/promises'
 
-import { _electron as electron } from '@playwright/test'
 import type { ElectronApplication, Locator, Page, TestInfo } from '@playwright/test'
 import type { TiptapEditorHTMLElement } from '@tiptap/core'
 
@@ -9,56 +8,62 @@ import { uiSelector } from '../../../src/renderer/utils/uiContract'
 import { LATEST_PRIVACY_POLICY_VERSION } from '../../../src/shared/utils/constants'
 import { formatShortcutDisplay } from '../../../src/shared/utils/shortcut'
 import { selectSidebarApp } from '../regression/navigation'
-import { expect, test as base } from './fixtures/electron.fixture'
+import { closeElectronApp, expect, launchSmokeElectron, test as base } from './fixtures/electron.fixture'
+import { openSettings } from './utils/navigation'
 
 const test = base.extend<{
   historySession: { app: ElectronApplication; relaunch: () => Promise<ElectronApplication> }
 }>({
   historySession: async ({}, use, testInfo) => {
     const profile = testInfo.outputPath('profile')
-    const launch = () =>
-      electron.launch({
-        args: ['.'],
-        env: { ...process.env, NODE_ENV: 'development', CS_DEV_PROFILE_ROOT: profile },
-        timeout: 60000
-      })
-    let app = await launch()
+    let app: ElectronApplication | undefined
+    const launch = async () => {
+      const env = { ...process.env, NODE_ENV: 'development', CS_DEV_PROFILE_ROOT: profile }
+      Reflect.deleteProperty(env, 'ELECTRON_RENDERER_URL')
+      app = await launchSmokeElectron({ args: ['.'], env, timeout: 60_000 })
+      return app
+    }
     try {
+      const initialApp = await launch()
       await use({
-        app,
+        app: initialApp,
         relaunch: async () => {
-          await app.close()
-          app = await launch()
-          return app
+          if (app) {
+            const previous = app
+            app = undefined
+            await closeElectronApp(previous)
+          }
+          return launch()
         }
       })
     } finally {
       try {
-        await app.close()
+        if (app) await closeElectronApp(app)
       } finally {
-        await rm(profile, { recursive: true, force: true })
+        await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
       }
     }
   }
 })
 
 async function mainPage(app: ElectronApplication): Promise<Page> {
+  // Pooled windows can initially share the app title; identify the main renderer by its entry path.
+  let mainWindow: Page | undefined
   await expect
     .poll(
-      async () => {
-        const titles = await Promise.all(app.windows().map((page) => page.title()))
-        return titles.includes('Cherry Studio')
+      () => {
+        mainWindow = app.windows().find((window) => /\/windows\/main\/index\.html(?:[?#]|$)/.test(window.url()))
+        return Boolean(mainWindow)
       },
-      { timeout: 60000 }
+      { timeout: 60_000 }
     )
     .toBe(true)
-  for (const page of app.windows()) {
-    if ((await page.title()) === 'Cherry Studio') {
-      await page.waitForSelector('#root', { state: 'attached' })
-      return page
-    }
-  }
-  throw new Error('Main window disappeared')
+  if (!mainWindow) throw new Error('Main window did not open')
+  await mainWindow.waitForSelector('#root', { state: 'attached', timeout: 60_000 })
+  await mainWindow.waitForLoadState('domcontentloaded')
+  await mainWindow.waitForFunction(() => !!window.api?.preference, undefined, { timeout: 60_000 })
+  await mainWindow.bringToFront()
+  return mainWindow
 }
 
 async function chatEditor(page: Page) {
@@ -102,8 +107,7 @@ async function attachScreenshot(page: Page, name: string, testInfo: TestInfo) {
 }
 
 async function chooseRecall(page: Page, label: string, value: 'ctrl_arrow' | 'off', testInfo: TestInfo) {
-  const sidebar = page.locator('[data-ui~="app.sidebar"]').filter({ visible: true })
-  await sidebar.getByRole('button', { name: en['settings.title'], exact: true }).click()
+  await openSettings(page)
   const settings = page.locator('[data-ui~="settings.view"]').filter({ visible: true })
   const navigation = settings.locator('[data-ui~="settings.navigation"]')
   await navigation.getByRole('button', { name: en['settings.appearance.title'], exact: true }).click()

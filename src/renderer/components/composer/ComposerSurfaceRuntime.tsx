@@ -1776,6 +1776,7 @@ export default function ComposerSurfaceRuntime({
           const historyRecall = historyRecallRef.current
           const isHistoryShortcut = historyRecall !== 'off' && matchesHistoryRecallShortcut(event, historyRecall)
           if (
+            isHistoryShortcut &&
             shouldHandleInputHistoryNavigation({
               ...getComposerSelectionState(view, event.key, isInputHistoryActiveRef.current),
               isHistoryShortcut,
