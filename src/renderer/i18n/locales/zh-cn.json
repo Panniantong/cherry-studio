@@ -6352,7 +6352,6 @@
   "settings.messages.input.context_usage_format.compact": "紧凑",
   "settings.messages.input.context_usage_format.exact": "精确",
   "settings.messages.input.context_usage_format.label": "上下文用量显示格式",
-  "settings.messages.input.enable_quick_triggers": "启用 / 触发输入快捷面板",
   "settings.messages.input.history_recall": "输入历史召回",
   "settings.messages.input.history_recall_arrow": "上 / 下方向键",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
