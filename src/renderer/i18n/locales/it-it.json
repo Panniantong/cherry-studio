@@ -6352,7 +6352,6 @@
   "settings.messages.input.context_usage_format.compact": "Compatto",
   "settings.messages.input.context_usage_format.exact": "Esatto",
   "settings.messages.input.context_usage_format.label": "Formato di visualizzazione dell’uso del contesto",
-  "settings.messages.input.enable_quick_triggers": "Usa / per aprire il pannello rapido di inserimento",
   "settings.messages.input.history_recall": "Richiamo della cronologia di inserimento",
   "settings.messages.input.history_recall_arrow": "Frecce su / giù",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
