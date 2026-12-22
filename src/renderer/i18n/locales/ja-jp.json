@@ -6352,7 +6352,6 @@
   "settings.messages.input.context_usage_format.compact": "コンパクト",
   "settings.messages.input.context_usage_format.exact": "正確",
   "settings.messages.input.context_usage_format.label": "コンテキスト使用量の表示形式",
-  "settings.messages.input.enable_quick_triggers": "/ と @ を有効にしてクイックメニューを表示します。",
   "settings.messages.input.history_recall": "入力履歴の呼び出し",
   "settings.messages.input.history_recall_arrow": "上 / 下矢印",
   "settings.messages.input.history_recall_ctrl_arrow": "{{up}} / {{down}}",
